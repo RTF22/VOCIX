@@ -1,0 +1,85 @@
+"""Ein fertiges Diktat darf bei Fehlern nicht verloren gehen."""
+from __future__ import annotations
+
+import threading
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+from vocix import i18n
+from vocix.config import Config
+from vocix.history import History
+from vocix.main import VocixApp
+from vocix.processing.clean import CleanProcessor
+
+
+@pytest.fixture
+def app(tmp_path):
+    app = VocixApp.__new__(VocixApp)
+    app._config = Config(language="de")
+    app._overlay = MagicMock()
+    app._tray = MagicMock()
+    app._recorder = MagicMock()
+    app._recorder.stop.return_value = np.zeros(16000, dtype=np.float32)
+    app._stt = MagicMock()
+    app._stt.transcribe.return_value = "Wir treffen uns um zehn."
+    app._snippets = MagicMock()
+    app._snippets.expand.side_effect = lambda text: text
+    app._injector = MagicMock()
+    app._history = History(path=tmp_path / "history.json")
+    app._stats = MagicMock()
+    app._state_lock = threading.Lock()
+    app._processing = True
+    app._processors = {"clean": CleanProcessor(app._config)}
+    return app
+
+
+def _texts(path) -> list[str]:
+    return [e["text"] for e in History(path=path).entries()]
+
+
+def test_text_is_in_history_when_insert_fails(app, tmp_path):
+    app._injector.inject.side_effect = RuntimeError("Zwischenablage gesperrt")
+
+    app._process_pipeline("clean")
+
+    assert _texts(tmp_path / "history.json") == ["Wir treffen uns um zehn."]
+    app._stats.record.assert_not_called()
+
+
+@pytest.mark.parametrize("lang,word", [("de", "Verlauf"), ("en", "history")])
+def test_failed_insert_points_to_history(app, lang, word):
+    previous = i18n.get_language()
+    i18n.set_language(lang)
+    app._injector.inject.side_effect = RuntimeError("Zwischenablage gesperrt")
+
+    try:
+        app._process_pipeline("clean")
+    finally:
+        i18n.set_language(previous)
+
+    text, status = app._overlay.show_temporary.call_args.args
+    assert word in text
+    assert status == "error"
+
+
+def test_text_is_saved_before_inserting(app, tmp_path):
+    """Auch ein Absturz während des Einfügens lässt den Text im Verlauf."""
+    seen = []
+    app._injector.inject.side_effect = lambda _t: seen.extend(_texts(tmp_path / "history.json"))
+
+    app._process_pipeline("clean")
+
+    assert seen == ["Wir treffen uns um zehn."]
+    app._stats.record.assert_called_once_with("Wir treffen uns um zehn.", "clean")
+
+
+def test_history_failure_does_not_prevent_inserting(app):
+    app._history = MagicMock()
+    app._history.add.side_effect = RuntimeError("Verlauf defekt")
+
+    app._process_pipeline("clean")
+
+    app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
+    assert app._overlay.show_temporary.call_args.args[1] == "done"

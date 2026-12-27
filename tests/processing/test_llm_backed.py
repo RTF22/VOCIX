@@ -79,3 +79,26 @@ def test_fallback_callback_fired_with_mode_name():
 def test_name_property():
     proc = LLMBackedProcessor(_config(), name="Rage", prompt_key="prompt.rage", mode="rage")
     assert proc.name == "Rage"
+
+
+@pytest.mark.parametrize("broken", ["llm_provider_for", "build_provider", "complete"])
+def test_unexpected_error_falls_back_and_is_reported(broken):
+    """Nicht nur ProviderError: Jeder Fehler im LLM-Pfad endet im Fallback."""
+    cfg = _config()
+    provider = MagicMock()
+    provider.complete.return_value = "ok"
+    build = MagicMock(return_value=provider)
+    error = ValueError("could not convert string to float: 'abc'")
+    if broken == "llm_provider_for":
+        cfg.llm_provider_for = MagicMock(side_effect=error)
+    elif broken == "build_provider":
+        build.side_effect = error
+    else:
+        provider.complete.side_effect = error
+    seen = []
+    proc = LLMBackedProcessor(cfg, name="Business", prompt_key="prompt.business", mode="business",
+                              on_fallback=lambda mode_name, reason: seen.append(reason))
+    with patch("vocix.processing.llm_backed.build_provider", build):
+        assert proc.process("äh das ist gut.") == "Das ist gut."
+    assert isinstance(proc.last_error, ProviderError)
+    assert len(seen) == 1 and "abc" in seen[0]

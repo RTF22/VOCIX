@@ -74,6 +74,7 @@
   "overlay.processing": "Verarbeite ({name})…",
   "overlay.empty_result": "Leeres Ergebnis",
   "overlay.inserted": "Eingefügt",
+  "overlay.insert_failed": "Einfügen fehlgeschlagen. Der Text steht im Verlauf (Tray-Menü).",
   "overlay.error": "Fehler!",
   "overlay.translate_badge": "→ EN",
   "overlay.wakeword_on": "Wake-Word aktiv",

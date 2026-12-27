@@ -1,7 +1,7 @@
 """LLM-gestützter Text-Processor — generalisiert ClaudeProcessor.
 
-Löst pro process()-Call den Provider via Config auf. Bei jedem Fehler
-(ProviderError aus dem Provider, oder Config-Issue beim Bau) fällt auf
+Löst pro process()-Call den Provider via Config auf. Fällt bei jedem Fehler
+(ProviderError, Config-Issue oder unerwartete Exception) auf
 CleanProcessor zurück und ruft optional den on_fallback-Callback für
 das Toast-Overlay.
 """
@@ -59,19 +59,22 @@ class LLMBackedProcessor(TextProcessor):
         if not text.strip():
             return text
 
-        provider_cfg = self._config.llm_provider_for(self._mode)
         try:
-            provider = build_provider(provider_cfg)
-            result = provider.complete(system=t(self._prompt_key), user=text)
+            provider = build_provider(self._config.llm_provider_for(self._mode))
+            return provider.complete(system=t(self._prompt_key), user=text)
         except ProviderError as e:
-            self.last_error = e
             logger.info("%s: provider failed (%s) — falling back to %s",
                         self._name, e, self._fallback.name)
-            if self._on_fallback is not None:
-                try:
-                    self._on_fallback(self._name, str(e))
-                except Exception:  # nie an Callback-Fehler scheitern
-                    logger.exception("on_fallback callback raised")
-            return self._fallback.process(text)
+            self.last_error = e
+        except Exception as e:
+            # Auch ein Programmfehler darf das Diktat nicht kosten.
+            logger.exception("%s: unexpected error — falling back to %s",
+                             self._name, self._fallback.name)
+            self.last_error = ProviderError(f"{type(e).__name__}: {e}")
 
-        return result
+        if self._on_fallback is not None:
+            try:
+                self._on_fallback(self._name, str(self.last_error))
+            except Exception:  # nie an Callback-Fehler scheitern
+                logger.exception("on_fallback callback raised")
+        return self._fallback.process(text)

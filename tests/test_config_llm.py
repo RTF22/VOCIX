@@ -150,3 +150,21 @@ def test_llm_validated_legacy_anthropic_key_counts_as_validated(monkeypatch, tmp
 
     c = Config.load()
     assert c.llm_validated("anthropic") is True
+
+
+@pytest.mark.parametrize("timeout", ["abc", None, 0, -5, float("nan"), [], True])
+def test_unusable_timeout_falls_back_to_slot_default(timeout):
+    """Sonst ließe sich nicht einmal der Einstellungsdialog öffnen, um ihn zu korrigieren."""
+    c = _cfg()
+    c.llm = {"providers": {
+        "anthropic": {"api_key": "k", "timeout": timeout},
+        "ollama": {"base_url": "http://x", "model": "m", "timeout": timeout},
+    }}
+    assert c.llm_resolve("anthropic").timeout == 15.0
+    assert c.llm_resolve("ollama").timeout == 30.0
+
+
+def test_numeric_string_timeout_is_accepted():
+    c = _cfg()
+    c.llm = {"providers": {"openai": {"api_key": "k", "timeout": "20"}}}
+    assert c.llm_resolve("openai").timeout == 20.0

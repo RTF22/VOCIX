@@ -1,6 +1,7 @@
 import ctypes
 import logging
 import time
+from typing import Callable, TypeVar
 
 import keyboard
 import pyperclip
@@ -10,8 +11,25 @@ from vocix.i18n import t
 
 logger = logging.getLogger(__name__)
 
+T = TypeVar("T")
+
 # Windows Clipboard-Format-IDs (Win32 API)
 _CF_UNICODETEXT = 13
+
+# Andere Programme (Passwortmanager, RDP, Clipboard-Verlauf) sperren die
+# Zwischenablage oft nur kurz. pyperclip wartet je Versuch selbst bis zu 0,5 s.
+_CLIPBOARD_ATTEMPTS = 4
+_CLIPBOARD_RETRY_DELAY = 0.1
+
+
+def _with_retry(access: Callable[..., T], *args) -> T:
+    for _ in range(_CLIPBOARD_ATTEMPTS - 1):
+        try:
+            return access(*args)
+        except pyperclip.PyperclipException as e:
+            logger.info("Clipboard busy, retrying: %s", e)
+            time.sleep(_CLIPBOARD_RETRY_DELAY)
+    return access(*args)
 
 
 class TextInjector:
@@ -43,7 +61,7 @@ class TextInjector:
         has_text = bool(user32.IsClipboardFormatAvailable(_CF_UNICODETEXT))
         if has_text:
             try:
-                original_clipboard = pyperclip.paste()
+                original_clipboard = _with_retry(pyperclip.paste)
             except pyperclip.PyperclipException:
                 original_clipboard = None
         else:
@@ -53,7 +71,7 @@ class TextInjector:
 
         try:
             # Text in Zwischenablage
-            pyperclip.copy(text)
+            _with_retry(pyperclip.copy, text)
             # Pause damit die Zwischenablage (und ggf. RDP-Sync) bereit ist
             time.sleep(self._clipboard_delay)
             # Ctrl+V senden
@@ -73,6 +91,6 @@ class TextInjector:
             time.sleep(self._clipboard_delay)
             if original_clipboard is not None:
                 try:
-                    pyperclip.copy(original_clipboard)
+                    _with_retry(pyperclip.copy, original_clipboard)
                 except pyperclip.PyperclipException:
                     pass

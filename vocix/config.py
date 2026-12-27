@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 import sys
 import threading
@@ -72,6 +73,17 @@ def _migrate_retired_models(state: dict) -> bool:
         slot["model"] = DEFAULT_ANTHROPIC_MODEL
         changed = True
     return changed
+
+
+def _positive_number(value: object, default: float) -> float:
+    """`value` als Zahl größer 0, sonst `default`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return default
+    try:
+        number = float(value)
+    except ValueError:
+        return default
+    return number if math.isfinite(number) and number > 0 else default
 
 
 def _get_state_file() -> Path:
@@ -346,7 +358,7 @@ class Config:
         api_key = slot.get("api_key", "")
         base_url = slot.get("base_url", "")
         model = slot.get("model", "")
-        timeout = slot.get("timeout", 15.0 if slot_id != "ollama" else 30.0)
+        timeout = _positive_number(slot.get("timeout"), 15.0 if slot_id != "ollama" else 30.0)
 
         # Legacy-Fallback nur für anthropic, nur wenn neues Schema leer
         if slot_id == "anthropic" and not api_key and self._legacy_anthropic_present():
@@ -367,10 +379,7 @@ class Config:
             model = env_model
         env_timeout = os.getenv(prefix + "TIMEOUT")
         if env_timeout is not None:
-            try:
-                timeout = float(env_timeout)
-            except ValueError:
-                pass
+            timeout = _positive_number(env_timeout, timeout)
 
         # Umgebung und Dialog-Eingaben laufen nicht durch die State-Migration,
         # deshalb hier noch einmal. Ein fehlendes Modell heißt ebenfalls Default.
@@ -380,7 +389,7 @@ class Config:
                 model = DEFAULT_ANTHROPIC_MODEL
 
         return ProviderConfig(
-            kind=slot_id, api_key=api_key, base_url=base_url, model=model, timeout=float(timeout),
+            kind=slot_id, api_key=api_key, base_url=base_url, model=model, timeout=timeout,
         )
 
     def llm_default_slot(self) -> str:

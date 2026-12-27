@@ -74,6 +74,7 @@
   "overlay.processing": "Processing ({name})…",
   "overlay.empty_result": "Empty result",
   "overlay.inserted": "Inserted",
+  "overlay.insert_failed": "Could not insert the text. You can find it in the history (tray menu).",
   "overlay.error": "Error!",
   "overlay.translate_badge": "→ EN",
   "overlay.wakeword_on": "Wake word active",

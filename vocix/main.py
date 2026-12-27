@@ -74,6 +74,10 @@ logger = logging.getLogger(__name__)
 
 
 class VocixApp:
+    # Länger als normale Statusmeldungen: erscheint nur einmal und muss gelesen
+    # werden können.
+    _LONG_NOTICE_SECONDS = 8.0
+
     _STATE_PERSISTED_FIELDS = (
         "language", "whisper_model", "whisper_acceleration", "translate_to_english",
         "default_mode", "hotkey_record", "hotkey_mode_a", "hotkey_mode_b", "hotkey_mode_c", "hotkey_mode_d",
@@ -381,18 +385,27 @@ class VocixApp:
             logger.info("   Result (%s): \"%s\"", processor.name,
                         processed_text[:100] + ("..." if len(processed_text) > 100 else ""))
 
-            # Einfügen
-            self._injector.inject(processed_text)
+            # Vor dem Einfügen sichern: Scheitert es, ist der Text noch da.
+            try:
+                self._history.add(processed_text, mode)
+            except Exception:
+                logger.exception("Saving to history failed")
+            self._tray.refresh_history()
+
+            try:
+                self._injector.inject(processed_text)
+            except Exception:
+                logger.exception("Inserting failed, text is kept in history")
+                self._overlay.show_temporary(
+                    t("overlay.insert_failed"), "error", seconds=self._LONG_NOTICE_SECONDS)
+                return
             if self._llm_notice:
                 self._overlay.show_temporary(self._llm_notice, "error")
             else:
                 self._overlay.show_temporary(t("overlay.inserted"), "done")
             logger.info("   Text injected (%d chars)", len(processed_text))
 
-            # History + Stats nach erfolgreichem Inject
-            self._history.add(processed_text, mode)
             self._stats.record(processed_text, mode)
-            self._tray.refresh_history()
 
         except Exception as e:
             logger.error("Pipeline error: %s", e, exc_info=True)
@@ -442,10 +455,6 @@ class VocixApp:
                 logger.error("Restoring previous hotkeys failed: %s", restore_error)
             raise HotkeyBindError(str(e)) from e
 
-    # Länger als normale Statusmeldungen: erscheint nur einmal und muss gelesen
-    # werden können.
-    _HOTKEY_NOTICE_SECONDS = 8.0
-
     def _report_replaced_hotkeys(self) -> None:
         """Meldet beim Laden ersetzte Hotkeys und korrigiert state.json.
 
@@ -468,7 +477,7 @@ class VocixApp:
                 for r in replaced
             ),
             "error",
-            seconds=self._HOTKEY_NOTICE_SECONDS,
+            seconds=self._LONG_NOTICE_SECONDS,
         )
 
     # Felder, die nur beim Programmstart konsumiert werden (Log-Handler werden
