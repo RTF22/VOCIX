@@ -4,7 +4,6 @@ Persistiert in `%APPDATA%/VOCIX/stats.json`. Thread-safe.
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
@@ -12,6 +11,7 @@ import threading
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from vocix import safe_json
 from vocix.config import APP_DIR
 
 logger = logging.getLogger(__name__)
@@ -33,29 +33,68 @@ def _word_count(text: str) -> int:
     return len(re.findall(r"\b\w+\b", text, flags=re.UNICODE))
 
 
+def _count(value: object) -> int:
+    """Zähler aus der Datei — auch als Text; Unbrauchbares zählt als 0."""
+    try:
+        return int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def _clean_day(day: dict) -> dict:
+    modes = day.get("modes")
+    return {
+        **day,
+        "words": _count(day.get("words")),
+        "chars": _count(day.get("chars")),
+        "dictations": _count(day.get("dictations")),
+        "modes": {m: _count(c) for m, c in modes.items()} if isinstance(modes, dict) else {},
+    }
+
+
 class Stats:
     def __init__(self, path: Path | None = None):
         self._path = path or STATS_FILE
         self._lock = threading.RLock()
-        self._data: dict = self._load()
+        self._data: dict = {}
+        self._loaded = False
+        self._load()
 
-    def _load(self) -> dict:
+    def _load(self) -> None:
+        """Übernimmt die gespeicherten Tage und zählt bereits Erfasstes dazu.
+
+        Ist die Datei gesperrt, bleibt `_loaded` False: Gezählt wird dann nur im
+        Speicher, bis `record` beides zusammenführen kann.
+        """
         try:
-            if self._path.exists():
-                data = json.loads(self._path.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    return data
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("Failed to read stats: %s", e)
-        return {}
+            data = safe_json.read_json(self._path, dict) or {}
+        except safe_json.UnreadableError as e:
+            logger.warning("Failed to read stats, counting in memory: %s", e)
+            return
+        pending = self._data
+        self._data = {k: _clean_day(day) for k, day in data.items() if isinstance(day, dict)}
+        if len(self._data) < len(data):
+            logger.warning("Skipped %d malformed stats entries", len(data) - len(self._data))
+        for day_str, day in pending.items():
+            self._add(day_str, day["words"], day["chars"], day["dictations"], day["modes"])
+        self._loaded = True
+
+    def _add(self, day_str: str, words: int, chars: int, dictations: int,
+             modes: dict[str, int]) -> None:
+        day = self._data.setdefault(day_str, {
+            "words": 0, "chars": 0, "dictations": 0, "modes": {},
+        })
+        day["words"] += words
+        day["chars"] += chars
+        day["dictations"] += dictations
+        for mode, count in modes.items():
+            day["modes"][mode] = day["modes"].get(mode, 0) + count
 
     def _save(self) -> None:
+        if not self._loaded:
+            return
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(
-                json.dumps(self._data, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            safe_json.write_json(self._path, self._data)
         except OSError as e:
             logger.warning("Failed to save stats: %s", e)
 
@@ -66,18 +105,15 @@ class Stats:
         chars = len(text)
         today = date.today().isoformat()
         with self._lock:
-            day = self._data.setdefault(today, {
-                "words": 0, "chars": 0, "dictations": 0, "modes": {},
-            })
-            day["words"] += words
-            day["chars"] += chars
-            day["dictations"] += 1
-            day["modes"][mode] = day["modes"].get(mode, 0) + 1
+            if not self._loaded:
+                self._load()
+            self._add(today, words, chars, 1, {mode: 1})
             self._save()
 
     def reset(self) -> None:
         with self._lock:
             self._data.clear()
+            self._loaded = True  # Alter Stand ist verworfen, nichts zusammenzuführen
             self._save()
 
     # --- Aggregationen ---

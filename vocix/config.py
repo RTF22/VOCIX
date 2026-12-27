@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import sys
@@ -9,6 +8,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from vocix import safe_json
 from vocix.processing.providers import ProviderConfig
 
 logger = logging.getLogger(__name__)
@@ -41,23 +41,28 @@ def _get_state_file() -> Path:
 STATE_FILE = _get_state_file()
 
 
+def _read_state() -> tuple[dict, bool]:
+    """Liefert (State, überschreibbar). Ist die Datei nur gesperrt, kommt der
+    State aus der `.bak` und darf nicht zurückgeschrieben werden."""
+    try:
+        return safe_json.read_json(STATE_FILE, dict) or {}, True
+    except safe_json.UnreadableError as e:
+        logger.warning("Failed to read state file, using backup: %s", e)
+        return safe_json.read_backup(STATE_FILE, dict) or {}, False
+
+
 def load_state() -> dict:
-    """Lädt persistenten State. Liefert {} bei Fehlern oder fehlender Datei."""
+    """Lädt persistenten State. Beschädigte oder gesperrte Datei: Stand der
+    letzten Sicherung. Liefert {}, wenn die Datei fehlt oder nichts zu retten ist."""
     with _STATE_LOCK:
-        try:
-            if STATE_FILE.exists():
-                return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("Failed to read state file: %s", e)
-        return {}
+        return _read_state()[0]
 
 
 def save_state(state: dict) -> None:
     """Schreibt State-Dict nach STATE_FILE. Fehler werden geloggt, nicht geraised."""
     with _STATE_LOCK:
         try:
-            STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-            STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+            safe_json.write_json(STATE_FILE, state, ensure_ascii=True)
         except OSError as e:
             logger.warning("Failed to save state file: %s", e)
 
@@ -71,11 +76,17 @@ def update_state():
             s["skip_update_version"] = "1.2.3"
     Der gesamte Zyklus läuft unter `_STATE_LOCK`, sodass parallele Mutationen
     aus verschiedenen Threads sich nicht mehr gegenseitig überschreiben.
+
+    Ist state.json auch nach mehreren Versuchen gesperrt, wird die Änderung nur
+    geloggt und nicht gespeichert — wie bei einem fehlgeschlagenen Schreiben.
     """
     with _STATE_LOCK:
-        state = load_state()
+        state, writable = _read_state()
         yield state
-        save_state(state)
+        if writable:
+            save_state(state)
+        else:
+            logger.warning("State change not saved: state file was not readable")
 
 
 @dataclass

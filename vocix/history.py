@@ -4,13 +4,13 @@ Persistiert in `%APPDATA%/VOCIX/history.json`. Thread-safe.
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import threading
 from datetime import datetime
 from pathlib import Path
 
+from vocix import safe_json
 from vocix.config import APP_DIR
 
 logger = logging.getLogger(__name__)
@@ -32,25 +32,32 @@ class History:
         self._limit = max(1, int(limit))
         self._path = path or HISTORY_FILE
         self._lock = threading.RLock()
-        self._entries: list[dict] = self._load()
+        self._entries: list[dict] = []
+        self._loaded = False
+        self._load()
 
-    def _load(self) -> list[dict]:
+    def _load(self) -> None:
+        """Stellt die gespeicherten Einträge vor die bereits vorhandenen.
+
+        Ist die Datei gesperrt, bleibt `_loaded` False: Einträge sammeln sich
+        dann nur im Speicher, bis `add` sie mit der Datei zusammenführen kann.
+        """
         try:
-            if self._path.exists():
-                data = json.loads(self._path.read_text(encoding="utf-8"))
-                if isinstance(data, list):
-                    return [e for e in data if isinstance(e, dict) and "text" in e][-self._limit:]
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("Failed to read history: %s", e)
-        return []
+            data = safe_json.read_json(self._path, list) or []
+        except safe_json.UnreadableError as e:
+            logger.warning("Failed to read history, keeping entries in memory: %s", e)
+            return
+        stored = [e for e in data if isinstance(e, dict) and isinstance(e.get("text"), str)]
+        if len(stored) < len(data):
+            logger.warning("Skipped %d malformed history entries", len(data) - len(stored))
+        self._entries = (stored + self._entries)[-self._limit:]
+        self._loaded = True
 
     def _save(self) -> None:
+        if not self._loaded:
+            return
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(
-                json.dumps(self._entries, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
+            safe_json.write_json(self._path, self._entries)
         except OSError as e:
             logger.warning("Failed to save history: %s", e)
 
@@ -63,6 +70,8 @@ class History:
             "text": text,
         }
         with self._lock:
+            if not self._loaded:
+                self._load()
             self._entries.append(entry)
             if len(self._entries) > self._limit:
                 self._entries = self._entries[-self._limit:]
@@ -76,6 +85,7 @@ class History:
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
+            self._loaded = True  # Alter Stand ist verworfen, nichts zusammenzuführen
             self._save()
 
     def dump_text(self, path: Path | None = None) -> Path:
