@@ -138,7 +138,7 @@ class VocixApp:
 
         # Prozessoren
         self._processors: dict[str, TextProcessor] = {
-            "clean": CleanProcessor(),
+            "clean": CleanProcessor(self._config),
             "business": BusinessProcessor(self._config),
             "rage": RageProcessor(self._config),
             "latex": LatexProcessor(self._config),

@@ -41,7 +41,7 @@ class LLMBackedProcessor(TextProcessor):
         self._mode = mode
         # Default: Clean. LaTeX-Mode setzt PassthroughProcessor, damit Mathe-
         # Aussprache bei Provider-Fehler nicht zerschnitten wird.
-        self._fallback = fallback_processor if fallback_processor is not None else CleanProcessor()
+        self._fallback = fallback_processor if fallback_processor is not None else CleanProcessor(config)
         self._on_fallback = on_fallback
         # Fehler des letzten process()-Laufs, None nach Erfolg. Der Callback
         # bekommt nur Text; hierüber erkennt der Aufrufer die Fehlerart.
