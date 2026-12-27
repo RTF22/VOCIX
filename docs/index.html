@@ -6,7 +6,7 @@
 <title>VOCIX — Free Offline Voice Dictation for Windows 10 &amp; 11</title>
 <meta name="description" content="VOCIX — local voice dictation for Windows 11 with global hotkey. Whisper STT offline + optional Claude text processing. 100% free and open source.">
 <meta property="og:title" content="VOCIX — Offline Voice Dictation for Windows">
-<meta property="og:description" content="Local voice dictation for Windows. Push-to-talk with Pause, offline Whisper STT, optional translation to English, three text modes. Portable, free, open source.">
+<meta property="og:description" content="Local voice dictation for Windows. Push-to-talk with Pause, offline Whisper STT, optional translation to English, four text modes. Portable, free, open source.">
 <link rel="canonical" href="https://vocix.de/">
 <link rel="alternate" hreflang="en" href="https://vocix.de/">
 <link rel="alternate" hreflang="de" href="https://vocix.de/de/">
@@ -279,7 +279,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
       <div class="hero-pills">
         <span class="pill">Windows 10/11</span>
         <span class="pill" data-i18n="pill_portable">Portable App</span>
-        <span class="pill" data-i18n="pill_gpu">GPU Accelerated</span>
+        <span class="pill" data-i18n="pill_gpu">Optional GPU Support</span>
         <span class="pill" data-i18n="pill_offline">100% Offline STT</span>
         <span class="pill" data-i18n="mit_license">MIT License</span>
         <span class="pill">Whisper AI</span>
@@ -295,7 +295,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
   <div class="section-inner">
     <div class="section-label" data-i18n="how_label">Getting Started</div>
     <div class="section-title" data-i18n="how_title">How It Works</div>
-    <p class="section-sub" data-i18n="how_sub">Three steps. No cloud. No subscription. No nonsense.</p>
+    <p class="section-sub" data-i18n="how_sub">Three steps. No cloud required. No subscription. No nonsense.</p>
     <div class="demo-frame">
       <video id="demo-video" autoplay muted loop playsinline controls preload="metadata" width="1280" height="720"
              poster="assets/demo/vocix-demo-en-poster.jpg"
@@ -317,7 +317,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
         <div class="step-num">2</div>
         <span class="step-icon">🎙</span>
         <div class="step-title" data-i18n="step2_title">Speak Naturally</div>
-        <p class="step-desc" data-i18n="step2_desc">Talk normally. Release <code>Pause</code> when done. Whisper transcribes your speech locally — nothing ever leaves your machine.</p>
+        <p class="step-desc" data-i18n="step2_desc">Talk normally. Release <code>Pause</code> when done. Whisper transcribes your speech locally — your voice never leaves your machine.</p>
       </div>
       <div class="step-card">
         <div class="step-num">3</div>
@@ -329,12 +329,12 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
   </div>
 </section>
 
-<!-- THREE MODES -->
+<!-- MODES -->
 <section id="modes">
   <div class="section-inner">
     <div class="section-label" data-i18n="modes_label">Intelligent Processing</div>
-    <div class="section-title" data-i18n="modes_title">Three Modes</div>
-    <p class="section-sub" data-i18n="modes_sub">Choose how your speech gets transformed before it hits the page. Switch modes instantly with keyboard shortcuts.</p>
+    <div class="section-title" data-i18n="modes_title">Four Modes</div>
+    <p class="section-sub" data-i18n="modes_sub">Choose how your speech gets transformed before it hits the page. Switch modes instantly with keyboard shortcuts. The fourth mode, LaTeX (Ctrl+Shift+L), turns spoken maths into formulas.</p>
     <div class="modes-grid">
       <!-- Clean -->
       <div class="mode-card">
@@ -346,12 +346,12 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
           <span class="mode-hotkey">Ctrl+Shift+1 &nbsp;·&nbsp; <span data-i18n="mode_offline">Fully Offline</span></span>
         </div>
         <div class="mode-body">
-          <p class="mode-desc" data-i18n="clean_desc">Strip filler words and light corrections — preserves your meaning, removes "um", "uh", false starts. Runs 100% locally, zero latency.</p>
+          <p class="mode-desc" data-i18n="clean_desc">Removes hesitation sounds like "um" and "uh" and tidies up spacing and capital letters. The meaning stays untouched. Runs 100% locally.</p>
           <div class="mode-example">
             <div class="mode-example-label" data-i18n="example_label">Before → After</div>
-            <span style="color:var(--fg-muted)" data-i18n="clean_before">"So um, I wanted to, uh, say that the meeting is… is tomorrow."</span>
+            <span style="color:var(--fg-muted)" data-i18n="clean_before">"Um, the meeting is uh tomorrow at ten, not at eleven."</span>
             <br>↓<br>
-            <strong data-i18n="clean_after">"The meeting is tomorrow."</strong>
+            <strong data-i18n="clean_after">"The meeting is tomorrow at ten, not at eleven."</strong>
           </div>
         </div>
       </div>
@@ -365,7 +365,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
           <span class="mode-hotkey">Ctrl+Shift+2 &nbsp;·&nbsp; Claude AI</span>
         </div>
         <div class="mode-body">
-          <p class="mode-desc" data-i18n="business_desc">Rewrites your speech into professional, formal language suitable for email, reports, or client communication. Powered by Claude.</p>
+          <p class="mode-desc" data-i18n="business_desc">Rewrites your speech into professional, formal language suitable for email, reports, or client communication. Powered by Claude or another LLM of your choice.</p>
           <div class="mode-example">
             <div class="mode-example-label" data-i18n="example_label">Before → After</div>
             <span style="color:var(--fg-muted)" data-i18n="business_before">"hey can you fix this bug it's been broken for ages"</span>
@@ -384,7 +384,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
           <span class="mode-hotkey">Ctrl+Shift+3 &nbsp;·&nbsp; Claude AI</span>
         </div>
         <div class="mode-body">
-          <p class="mode-desc" data-i18n="rage_desc">De-escalates aggressive or frustrated speech into polite, firm communication. Preserve meaning, remove heat. Powered by Claude.</p>
+          <p class="mode-desc" data-i18n="rage_desc">De-escalates aggressive or frustrated speech into polite, firm communication. Preserve meaning, remove heat. Powered by Claude or another LLM of your choice.</p>
           <div class="mode-example">
             <div class="mode-example-label" data-i18n="example_label">Before → After</div>
             <span style="color:var(--fg-muted)" data-i18n="rage_before">"This is absolutely unacceptable, I'm furious about this delay!"</span>
@@ -408,7 +408,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
         <div class="feature-icon-box" style="background: var(--color-clean-light);">🔒</div>
         <div>
           <div class="feature-title" data-i18n="feat1_title">100% Offline Speech-to-Text</div>
-          <p class="feature-desc" data-i18n="feat1_desc">faster-whisper runs fully on your machine. Your voice never leaves your computer. No API key, no internet, no privacy concerns. Model downloads once on first launch.</p>
+          <p class="feature-desc" data-i18n="feat1_desc">faster-whisper runs fully on your machine. Your voice never leaves your computer. No API key and no internet connection needed. The model downloads once on first launch.</p>
         </div>
       </div>
       <div class="feature-card">
@@ -422,28 +422,28 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
         <div class="feature-icon-box" style="background: var(--color-business-light);">🌍</div>
         <div>
           <div class="feature-title" data-i18n="feat3_title">Multilingual + Offline Translation</div>
-          <p class="feature-desc" data-i18n="feat3_desc">Speak any of ~50 Whisper-supported languages. Optional one-click offline translation to English — no API key needed. Full DE/EN UI switchable at runtime.</p>
+          <p class="feature-desc" data-i18n="feat3_desc">Speak German, English or one of ten more languages you can pick in the settings. Optional one-click offline translation to English — no API key needed. Full DE/EN UI switchable at runtime.</p>
         </div>
       </div>
       <div class="feature-card">
         <div class="feature-icon-box" style="background: var(--color-rage-light);">📋</div>
         <div>
           <div class="feature-title" data-i18n="feat4_title">History &amp; Snippet Expansion</div>
-          <p class="feature-desc" data-i18n="feat4_desc">The last 20 dictations are saved in the tray — click to re-insert. Define your own shortcuts like /sig or /adr that expand to full text before insertion.</p>
+          <p class="feature-desc" data-i18n="feat4_desc">The last 20 dictations are saved — open them from the tray and copy what you need. Define your own shortcuts like /sig or /adr that expand to full text before insertion.</p>
         </div>
       </div>
       <div class="feature-card">
         <div class="feature-icon-box" style="background: #e0d9ff;">🤖</div>
         <div>
           <div class="feature-title" data-i18n="feat5_title">Multi-Provider LLM</div>
-          <p class="feature-desc" data-i18n="feat5_desc">Business and Rage modes run on the LLM you choose: Anthropic Claude, any OpenAI-compatible API (OpenAI, Groq, OpenRouter, LM Studio …) or local Ollama models. Per-mode override — cloud where it matters, local where it counts.</p>
+          <p class="feature-desc" data-i18n="feat5_desc">Business, Rage and LaTeX run on the LLM you choose: Anthropic Claude, any OpenAI-compatible API (OpenAI, Groq, OpenRouter, LM Studio …) or local Ollama models. Only the transcribed text is sent to the provider — with Ollama on your PC it stays there. Can be set per mode.</p>
         </div>
       </div>
       <div class="feature-card">
         <div class="feature-icon-box" style="background: #fef9c3;">⚡</div>
         <div>
           <div class="feature-title" data-i18n="feat6_title">GPU Acceleration &amp; Model Choice</div>
-          <p class="feature-desc" data-i18n="feat6_desc">Choose your Whisper model (tiny → large-v3-turbo). GPU mode auto-detects CUDA — or force CPU/GPU via config. Speed vs. accuracy, your call.</p>
+          <p class="feature-desc" data-i18n="feat6_desc">Choose your Whisper model (tiny → large-v3-turbo): speed vs. accuracy, your call. NVIDIA GPU acceleration is available when you run VOCIX from source — the download runs on the CPU.</p>
         </div>
       </div>
       <div class="feature-card">
@@ -490,7 +490,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
         <ul class="req-list">
           <li><span class="req-dot"></span><span data-i18n="req1">Windows 10 or Windows 11</span></li>
           <li><span class="req-dot"></span><span data-i18n="req2">Microphone — any USB or built-in mic works</span></li>
-          <li><span class="req-dot"></span><span data-i18n="req3">Optional for Business &amp; Rage: Anthropic, OpenAI-compatible API, or local Ollama</span></li>
+          <li><span class="req-dot"></span><span data-i18n="req3">Optional for Business, Rage &amp; LaTeX: Anthropic, OpenAI-compatible API, or local Ollama</span></li>
         </ul>
         <div class="download-ctas">
           <a class="btn-primary" href="https://github.com/RTF22/VOCIX/releases" target="_blank">
