@@ -32,6 +32,14 @@ def _get_app_dir() -> Path:
 
 APP_DIR = _get_app_dir()
 
+# Wählbare Eingabesprachen (Whisper-Codes) mit Eigennamen. Die Oberfläche gibt
+# es nur auf Deutsch und Englisch.
+INPUT_LANGUAGES = {
+    "de": "Deutsch", "en": "English", "fr": "Français", "es": "Español", "it": "Italiano",
+    "nl": "Nederlands", "pl": "Polski", "pt": "Português", "tr": "Türkçe", "ru": "Русский",
+    "ja": "日本語", "zh": "中文",
+}
+
 DEFAULT_MODEL_DIR = APP_DIR / "models"
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-6"
@@ -146,9 +154,15 @@ def update_state():
             logger.warning("State change not saved: state file was not readable")
 
 
+# Längere Wartezeiten für die Clipboard-Synchronisation über Remote Desktop
+RDP_CLIPBOARD_DELAY = 0.2
+RDP_PASTE_DELAY = 0.4
+
+
 @dataclass
 class Config:
-    # Sprache (UI + Claude-Prompts + Whisper-STT — alles gekoppelt)
+    # Sprache von UI und Claude-Prompts; Whisper folgt ihr, solange
+    # `whisper_language_override` leer ist.
     # Priorität: state.json > VOCIX_LANGUAGE > Default
     language: str = field(default_factory=lambda: os.getenv("VOCIX_LANGUAGE", "de"))
 
@@ -162,8 +176,8 @@ class Config:
     whisper_acceleration: str = field(
         default_factory=lambda: os.getenv("VOCIX_WHISPER_ACCELERATION", "auto")
     )
-    # Normalerweise aus `language` abgeleitet. VOCIX_WHISPER_LANGUAGE erlaubt
-    # einen expliziten Override (selten nötig) — leerer String = koppeln.
+    # Eingabesprache, falls sie von `language` abweicht (Dialog oder
+    # VOCIX_WHISPER_LANGUAGE) — leerer String = koppeln.
     whisper_language_override: str = field(
         default_factory=lambda: os.getenv("VOCIX_WHISPER_LANGUAGE", "")
     )
@@ -210,8 +224,18 @@ class Config:
 
     # RDP / Remote Desktop
     rdp_mode: bool = field(default_factory=lambda: os.getenv("VOCIX_RDP_MODE", "").lower() in ("1", "true", "yes"))
-    clipboard_delay: float = 0.05   # Sekunden — in RDP auf 0.15-0.3 erhöhen
-    paste_delay: float = 0.1        # Sekunden — in RDP auf 0.3-0.5 erhöhen
+    # Eingestellte Wartezeiten in Sekunden. Verwendet werden die
+    # effective_*-Properties, die im RDP-Modus einen Mindestwert garantieren.
+    clipboard_delay: float = 0.05
+    paste_delay: float = 0.1
+
+    @property
+    def effective_clipboard_delay(self) -> float:
+        return RDP_CLIPBOARD_DELAY if self.rdp_mode and self.clipboard_delay < 0.15 else self.clipboard_delay
+
+    @property
+    def effective_paste_delay(self) -> float:
+        return RDP_PASTE_DELAY if self.rdp_mode and self.paste_delay < 0.3 else self.paste_delay
 
     # Logging
     log_level: str = field(default_factory=lambda: os.getenv("VOCIX_LOG_LEVEL", "INFO").upper())
@@ -223,13 +247,6 @@ class Config:
     overlay_display_seconds: float = 1.5
 
     def __post_init__(self):
-        if self.rdp_mode:
-            # Längere Delays für RDP-Clipboard-Synchronisation
-            if self.clipboard_delay < 0.15:
-                self.clipboard_delay = 0.2
-            if self.paste_delay < 0.3:
-                self.paste_delay = 0.4
-
         # PTT erfordert eine Einzeltaste — Kombinationen sind nicht zuverlässig
         # hold-to-record-fähig (siehe ADR 004). mode_a/b/c sind davon nicht
         # betroffen, die nutzen keyboard.add_hotkey statt Press/Release-Hooks.
@@ -249,8 +266,7 @@ class Config:
         Instanz aus dem Konstruktor. Würde `apply_settings` die Referenz
         ersetzen (`self._config = new`), sähen sie den neuen Stand nie. Durch
         In-place-Mutation der gemeinsamen Instanz greifen Änderungen an allen
-        per-Call gelesenen Feldern sofort. `__post_init__` läuft erneut, damit
-        z.B. RDP-Delays konsistent bleiben.
+        per-Call gelesenen Feldern sofort. `__post_init__` prüft den Hotkey erneut.
         """
         for fld in dataclass_fields(self):
             setattr(self, fld.name, getattr(other, fld.name))
@@ -313,6 +329,12 @@ class Config:
             v = state.get(key)
             if isinstance(v, (int, float)) and v > 0:
                 setattr(config, key, float(v))
+        # Bis 1.5.2 überschrieben die RDP-Mindestwerte die Felder des Nutzers und
+        # galten auch nach dem Ausschalten weiter.
+        if (config.rdp_mode and config.clipboard_delay == RDP_CLIPBOARD_DELAY
+                and config.paste_delay == RDP_PASTE_DELAY):
+            config.clipboard_delay = cls.clipboard_delay
+            config.paste_delay = cls.paste_delay
         v = state.get("sample_rate")
         if isinstance(v, int) and v > 0:
             config.sample_rate = v
@@ -329,14 +351,14 @@ class Config:
         # Whisper-Sprach-Override (leerer String = an `language` koppeln)
         if isinstance(state.get("whisper_language_override"), str):
             config.whisper_language_override = state["whisper_language_override"]
+        # Bis 1.5.2 speicherte der Dialog Eingabesprachen wie „fr“ in `language`
+        if stored in INPUT_LANGUAGES and stored not in ("de", "en") and not config.whisper_language_override:
+            config.whisper_language_override = stored
 
         # LLM-Provider-Block (rohes Dict; Resolution erfolgt lazy in llm_resolve)
         if isinstance(state.get("llm"), dict):
             config.llm = state["llm"]
 
-        # __post_init__ erneut aufrufen, damit RDP-Delays korrekt sind,
-        # falls rdp_mode aus state.json kam.
-        config.__post_init__()
         return config
 
     # ---- LLM-Provider-Resolution -------------------------------------------

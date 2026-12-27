@@ -11,7 +11,7 @@ from vocix import __version__
 from vocix import config as config_module
 from vocix import updater
 from vocix.history import History
-from vocix.i18n import available_languages, get_language, t
+from vocix.i18n import available_languages, t
 from vocix.snippets import SnippetExpander
 from vocix.stats import Stats
 
@@ -92,10 +92,9 @@ class TrayApp:
         current_mode: str,
         on_mode_change: Callable[[str], None],
         on_quit: Callable[[], None],
+        config: config_module.Config,
         on_language_change: Callable[[str], None] | None = None,
-        current_language: str | None = None,
         on_translate_toggle: Callable[[bool], None] | None = None,
-        translate_to_english: bool = False,
         history: History | None = None,
         stats: Stats | None = None,
         snippets: SnippetExpander | None = None,
@@ -107,20 +106,19 @@ class TrayApp:
         on_show_about: Callable[[], None] | None = None,
         on_show_stats: Callable[[str, str], None] | None = None,
         on_overlay_message: Callable[[str, str], None] | None = None,
-        current_whisper_model: str = "small",
         on_whisper_model_change: Callable[[str], None] | None = None,
-        current_whisper_acceleration: str = "auto",
         on_whisper_acceleration_change: Callable[[str], None] | None = None,
         cuda_available: bool = False,
         on_open_settings: Callable[[], None] | None = None,
     ):
         self._current_mode = current_mode
-        self._current_language = current_language or get_language()
+        # Sprache, Übersetzung und Whisper-Einstellungen immer hier lesen, nie
+        # kopieren: Der Einstellungsdialog ändert sie am Tray vorbei.
+        self._config = config
         self._on_mode_change = on_mode_change
         self._on_quit = on_quit
         self._on_language_change = on_language_change
         self._on_translate_toggle = on_translate_toggle
-        self._translate_to_english = translate_to_english
         self._history = history
         self._stats = stats
         self._snippets = snippets
@@ -132,8 +130,6 @@ class TrayApp:
         self._on_show_about = on_show_about
         self._on_show_stats = on_show_stats
         self._on_overlay_message = on_overlay_message
-        self._whisper_model = current_whisper_model
-        self._whisper_acceleration = current_whisper_acceleration
         self._on_whisper_model_change = on_whisper_model_change
         self._on_whisper_acceleration_change = on_whisper_acceleration_change
         self._cuda_available = cuda_available
@@ -141,12 +137,6 @@ class TrayApp:
         self._icon: Icon | None = None
         self._thread: threading.Thread | None = None
         self._update_info: updater.UpdateInfo | None = None
-        # Schützt Tray-State (Whisper-Modell/Beschleunigung) gegen
-        # Lese-/Schreib-Race zwischen Worker-Thread (update_whisper_settings)
-        # und pystray-Thread (_build_menu). Python-Assignments sind atomar,
-        # aber zwei abhängige Felder (Modell + Beschleunigung) sollen konsistent
-        # gelesen werden.
-        self._state_lock = threading.Lock()
 
     def _build_menu(self) -> Menu:
         def make_switch(mode: str):
@@ -169,7 +159,7 @@ class TrayApp:
         # Sprach-Untermenü
         lang_items = []
         for code, name in available_languages().items():
-            checked = code == self._current_language
+            checked = code == self._config.language
             lang_items.append(
                 MenuItem(
                     f"{'>> ' if checked else '   '}{name}",
@@ -180,7 +170,7 @@ class TrayApp:
         items.append(MenuItem(
             t("tray.translate_to_english"),
             self._toggle_translate,
-            checked=lambda item: self._translate_to_english,
+            checked=lambda item: self._config.translate_to_english,
         ))
         if self._wakeword_available:
             items.append(MenuItem(
@@ -194,7 +184,7 @@ class TrayApp:
             return lambda: self._switch_whisper_model(name)
 
         def make_model_check(name: str):
-            return lambda item: name == self._whisper_model
+            return lambda item: name == self._config.whisper_model
 
         model_items = []
         for name in _WHISPER_MODELS:
@@ -211,7 +201,7 @@ class TrayApp:
             return lambda: self._switch_whisper_acceleration(value)
 
         def make_accel_check(value: str):
-            return lambda item: value == self._whisper_acceleration
+            return lambda item: value == self._config.whisper_acceleration
 
         accel_items = []
         for value in _WHISPER_ACCELERATIONS:
@@ -385,13 +375,11 @@ class TrayApp:
             self._on_show_about()
 
     def _toggle_translate(self) -> None:
-        self._translate_to_english = not self._translate_to_english
+        enabled = not self._config.translate_to_english
         if self._on_translate_toggle is not None:
-            self._on_translate_toggle(self._translate_to_english)
+            self._on_translate_toggle(enabled)
         self._update_icon()
-        toast_key = "toast.translate_on" if self._translate_to_english else "toast.translate_off"
-        self._notify(t(toast_key), "done")
-        logger.info("Translate-to-English: %s", self._translate_to_english)
+        self._notify(t("toast.translate_on" if enabled else "toast.translate_off"), "done")
 
     def _toggle_wakeword(self) -> None:
         self._wakeword_enabled = not self._wakeword_enabled
@@ -406,10 +394,6 @@ class TrayApp:
         self._wakeword_enabled = enabled
         self._update_icon()
 
-    def update_translate(self, enabled: bool) -> None:
-        self._translate_to_english = enabled
-        self._update_icon()
-
     def _switch_mode(self, mode: str) -> None:
         self._current_mode = mode
         self._on_mode_change(mode)
@@ -417,15 +401,8 @@ class TrayApp:
         logger.info("Mode changed: %s", mode)
 
     def _switch_language(self, code: str) -> None:
-        if code == self._current_language:
-            return
-        if self._on_language_change is not None:
+        if code != self._config.language and self._on_language_change is not None:
             self._on_language_change(code)
-        # update_language wird typischerweise von der App callback-gesteuert aufgerufen,
-        # aber wir aktualisieren hier defensiv für den Fall, dass der Callback
-        # synchron zurückkehrt, ohne update_language zu rufen.
-        self._current_language = code
-        self._update_icon()
 
     def _update_icon(self) -> None:
         if self._icon is not None:
@@ -464,27 +441,14 @@ class TrayApp:
         self._current_mode = mode
         self._update_icon()
 
-    def update_language(self, code: str) -> None:
-        self._current_language = code
-        self._update_icon()
-
-    def update_whisper_settings(self, model: str | None = None,
-                                 acceleration: str | None = None) -> None:
-        with self._state_lock:
-            if model is not None:
-                self._whisper_model = model
-            if acceleration is not None:
-                self._whisper_acceleration = acceleration
-        self._update_icon()
-
     def _switch_whisper_model(self, name: str) -> None:
-        if name == self._whisper_model:
+        if name == self._config.whisper_model:
             return
         if self._on_whisper_model_change is not None:
             self._on_whisper_model_change(name)
 
     def _switch_whisper_acceleration(self, value: str) -> None:
-        if value == self._whisper_acceleration:
+        if value == self._config.whisper_acceleration:
             return
         if value == "gpu" and not self._cuda_available:
             logger.warning("GPU selection ignored — no CUDA available")

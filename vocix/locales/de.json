@@ -112,6 +112,7 @@
       "open_config_dir": "Konfigurationsverzeichnis öffnen"
     },
     "field": {
+      "ui_language": "Sprache der Oberfläche",
       "input_language": "Eingabesprache",
       "output_language": "Ausgabesprache",
       "whisper_model": "Whisper-Modell",
@@ -132,13 +133,13 @@
       "paste_delay": "Paste-Delay (s)",
       "silence_threshold": "Stille-Schwelle",
       "min_duration": "Mindestaufnahmedauer (s)",
-      "whisper_language_override": "Whisper-Sprach-Override",
       "sample_rate": "Sample-Rate",
       "anthropic_model": "Anthropic-Modell-ID",
       "anthropic_timeout": "Anthropic-Timeout (s)"
     },
     "tooltip": {
-      "input_language": "Sprache, in der du sprichst — wird an Whisper übergeben.",
+      "ui_language": "Sprache der Menüs und Meldungen und der Anweisungen an den KI-Provider.",
+      "input_language": "Sprache, in der du sprichst. „Wie Oberfläche“ übernimmt die Auswahl darüber.",
       "output_language": "Was am Cursor eingefügt wird: Originalsprache oder ins Englische übersetzt.",
       "whisper_model": "Größeres Modell = bessere Qualität, mehr RAM, langsamer.",
       "acceleration": "GPU benötigt CUDA-Bibliotheken (nur Source-Setup).",
@@ -158,7 +159,6 @@
       "paste_delay": "Wartezeit nach Strg+V bevor das Original-Clipboard wiederhergestellt wird.",
       "silence_threshold": "RMS-Wert, unter dem Audio als Stille gilt. Höher = aggressiver schneiden.",
       "min_duration": "Aufnahmen unter dieser Länge werden verworfen (verhindert Versehensauslöser).",
-      "whisper_language_override": "Erzwingt eine andere Whisper-Sprache als die Eingabesprache. „auto\" = an Eingabesprache koppeln.",
       "sample_rate": "Whisper erwartet 16000 Hz — andere Werte sind experimentell.",
       "anthropic_model": "Claude-Modell für Business/Rage. Sonnet 5.6 ist Default.",
       "anthropic_timeout": "Maximale Wartezeit auf eine Antwort der Claude-API.",
@@ -193,10 +193,6 @@
         "title": "Sample-Rate",
         "body": "Whisper-Modelle wurden auf 16 kHz trainiert. Andere Sample-Rates werden intern resampled — nur ändern, wenn du genau weißt was du tust."
       },
-      "whisper_language_override": {
-        "title": "Whisper-Sprach-Override",
-        "body": "Normalerweise nutzt Whisper deine Eingabesprache. Hier kannst du eine andere Sprache erzwingen (z. B. wenn du auf Deutsch sprichst, aber Whisper soll als Französisch transkribieren). \"auto\" = an Eingabesprache koppeln."
-      },
       "anthropic_model": {
         "title": "Anthropic-Modell-ID",
         "body": "claude-sonnet-5-6 — schnell, gut für Business/Rage (Default).\nclaude-opus-5-6 — höhere Qualität, langsamer, teurer.\nclaude-haiku-5-5 — sehr schnell, günstig, einfache Umformulierungen."
@@ -215,6 +211,7 @@
       "hotkey_unknown": "„{value}“ ist kein gültiger Hotkey.",
       "hotkey_sequence": "„{value}“ geht nicht, mehrstufige Hotkeys werden nicht unterstützt (Komma-Taste: „comma“).",
       "hotkey_bind_failed": "Hotkeys konnten nicht aktiviert werden, nichts wurde gespeichert: {detail}",
+      "number_invalid": "Bitte eine Zahl größer als 0 eingeben.",
       "path_missing": "Pfad existiert nicht."
     },
     "confirm": {
@@ -236,7 +233,7 @@
       "language_changed": "Sprache geändert — Dialog bitte schließen und neu öffnen, um die neuen Texte zu sehen.",
       "saved": "Einstellungen gespeichert"
     },
-    "lang": { "de": "Deutsch", "en": "Englisch", "other": "Andere…" },
+    "lang": { "de": "Deutsch", "en": "Englisch", "follow_ui": "Wie Oberfläche" },
     "output": { "input_lang": "Wie Eingabesprache", "english": "Englisch" },
     "modifier": {
       "none": "(kein)", "ctrl": "Ctrl", "ctrl_shift": "Ctrl+Shift",

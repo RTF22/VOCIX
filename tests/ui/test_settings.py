@@ -42,7 +42,7 @@ def test_basics_initial_values_match_config(root):
     cfg = Config(language="en", whisper_model="medium", whisper_acceleration="cpu",
                  default_mode="clean", anthropic_api_key="")
     dlg = SettingsDialog(root, config=cfg, on_apply=lambda c: None)
-    assert dlg._var_input_lang.get() == "en"
+    assert dlg._var_ui_lang.get() == "en"
     assert dlg._var_whisper_model.get() == "medium"
     assert dlg._var_acceleration.get() == "cpu"
     dlg.destroy()
@@ -56,13 +56,112 @@ def test_basics_default_mode_only_clean_when_no_valid_key(root):
     dlg.destroy()
 
 
-def test_basics_changing_input_lang_updates_draft(root):
-    cfg = Config(language="de")
-    dlg = SettingsDialog(root, config=cfg, on_apply=lambda c: None)
-    dlg._var_input_lang.set("en")
-    dlg._on_input_lang_changed()
-    assert dlg._draft.language == "en"
+def _save(dlg, received):
+    dlg._on_save()
+    assert dlg._error_var.get() == ""
+    return received[-1]
+
+
+def test_interface_and_input_language_are_separate(root):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=received.append)
+    dlg._var_input_lang.set("Français")
+    saved = _save(dlg, received)
+    assert (saved.language, saved.whisper_language) == ("de", "fr")
+
+    dlg = SettingsDialog(root, config=saved, on_apply=received.append)
+    assert dlg._var_input_lang.get() == "Français"
+    dlg._var_ui_lang.set("en")
+    saved = _save(dlg, received)
+    assert (saved.language, saved.whisper_language) == ("en", "fr")
+
+
+def test_input_language_follows_interface_by_default(root):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=received.append)
+    dlg._var_ui_lang.set("en")
+    saved = _save(dlg, received)
+    assert (saved.language, saved.whisper_language) == ("en", "en")
+
+
+def test_unlisted_input_language_is_kept(root):
+    """Whisper kann mehr Sprachen, einstellbar über VOCIX_WHISPER_LANGUAGE."""
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de", whisper_language_override="sv"), on_apply=received.append)
+    assert _save(dlg, received).whisper_language == "sv"
+
+
+def _config_with_providers(**anthropic) -> Config:
+    config = Config(language="de")
+    config.llm = {"providers": {
+        "anthropic": {"api_key": "sk-ant-alt", "model": "claude-sonnet-5-6", "timeout": 15.0,
+                      "validated": True, **anthropic},
+        "openai": {"api_key": "sk-alt", "base_url": "https://a.example/v1", "model": "m", "timeout": 15.0,
+                   "validated": True},
+    }}
+    return config
+
+
+@pytest.mark.parametrize("slot,var,value,still_valid", [
+    ("anthropic", None, None, True),
+    ("anthropic", "_var_llm_anth_timeout", 30.0, True),
+    ("anthropic", "_var_llm_anth_key", "sk-ant-neu", False),
+    ("anthropic", "_var_llm_anth_model", "claude-opus-5-6", False),
+    ("openai", "_var_llm_oai_key", "sk-neu", False),
+    ("openai", "_var_llm_oai_url", "https://b.example/v1", False),
+    ("openai", "_var_llm_oai_model", "n", False),
+])
+def test_check_result_only_covers_the_tested_values(root, slot, var, value, still_valid):
+    received = []
+    dlg = SettingsDialog(root, config=_config_with_providers(), on_apply=received.append)
+    if var:
+        getattr(dlg, var).set(value)
+    saved = _save(dlg, received)
+    assert saved.llm["providers"][slot]["validated"] is still_valid
+
+
+def test_check_result_of_old_format_is_taken_over(root, tmp_path, monkeypatch):
+    """Vor 1.4 stand der Prüfstatus außerhalb des llm-Blocks."""
+    state_file = tmp_path / "state.json"
+    state_file.write_text('{"anthropic_key_validated": true}')
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de", anthropic_api_key="sk-ant-alt"), on_apply=received.append)
+    assert _save(dlg, received).llm["providers"]["anthropic"]["validated"] is True
+
+
+@pytest.mark.parametrize("var,label,value", [
+    ("_var_overlay", "settings.field.overlay_seconds", ""),
+    ("_var_overlay", "settings.field.overlay_seconds", "abc"),
+    ("_var_overlay", "settings.field.overlay_seconds", "0"),
+    ("_var_overlay", "settings.field.overlay_seconds", "-1"),
+    ("_var_overlay", "settings.field.overlay_seconds", "nan"),
+    ("_var_clipboard", "settings.field.clipboard_delay", ""),
+    ("_var_paste", "settings.field.paste_delay", ""),
+    ("_var_min_dur", "settings.field.min_duration", ""),
+    ("_var_llm_anth_timeout", "provider.anthropic.name", ""),
+    ("_var_llm_oai_timeout", "provider.openai.name", ""),
+    ("_var_llm_oll_timeout", "provider.ollama.name", ""),
+])
+def test_invalid_number_blocks_save_and_names_field(root, var, label, value):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=received.append)
+    root.setvar(str(getattr(dlg, var)), value)  # so steht getippter Text in der Variablen
+    dlg._on_save()
+    assert received == []
+    assert t(label) in dlg._error_var.get()
+    assert dlg._win.winfo_exists()
     dlg.destroy()
+
+
+def test_decimal_comma_is_accepted(root):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=received.append)
+    root.setvar(str(dlg._var_overlay), "2,5")
+    root.setvar(str(dlg._var_llm_anth_timeout), "12,5")
+    saved = _save(dlg, received)
+    assert saved.overlay_display_seconds == 2.5
+    assert saved.llm["providers"]["anthropic"]["timeout"] == 12.5
 
 
 def test_advanced_rdp_toggle_disables_delays(root):

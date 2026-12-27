@@ -14,7 +14,6 @@ def _make_app(config):
     app._config = config
     app._tray = MagicMock()
     app._overlay = MagicMock()
-    app._injector = None
     app._reload_stt = MagicMock()
     app._rebind_hotkeys = MagicMock()
     return app
@@ -135,20 +134,6 @@ def test_apply_settings_reports_restart_for_log_change(tmp_path, monkeypatch):
     restart = app.apply_settings(replace(app._config, log_level="DEBUG"))
 
     assert restart is True
-
-
-def test_apply_settings_rebuilds_injector_on_delay_change(tmp_path, monkeypatch):
-    state_file = tmp_path / "state.json"
-    state_file.write_text("{}")
-    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
-
-    app = _make_app(Config(language="de", clipboard_delay=0.05))
-    app._injector = MagicMock()
-    old_injector = app._injector
-
-    app.apply_settings(replace(app._config, clipboard_delay=0.3))
-
-    assert app._injector is not old_injector
 
 
 def test_apply_settings_skips_reload_when_unchanged(tmp_path, monkeypatch):

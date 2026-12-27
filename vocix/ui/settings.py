@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import copy
 import logging
+import math
 import tkinter as tk
 from dataclasses import replace
 from tkinter import ttk
 from typing import Callable
 
-from vocix.config import Config
+from vocix.config import INPUT_LANGUAGES, Config
 from vocix import i18n
 from vocix.hotkeys import HOTKEY_FIELDS, PTT_FIELD, HotkeyBindError, check_hotkey, hotkey_id
 from vocix.i18n import t
@@ -69,6 +70,14 @@ def _ping_ollama(base_url: str, model: str, timeout: float) -> tuple[bool, str]:
         return True, ""
     except Exception as e:
         return False, str(e)
+
+
+def _ping(slot_id: str, values: dict) -> tuple[bool, str]:
+    if slot_id == "anthropic":
+        return _ping_anthropic(values["api_key"], values["model"], values["timeout"])
+    if slot_id == "openai":
+        return _ping_openai(values["api_key"], values["base_url"], values["model"], values["timeout"])
+    return _ping_ollama(values["base_url"], values["model"], values["timeout"])
 
 
 class SettingsDialog:
@@ -189,25 +198,27 @@ class SettingsDialog:
 
         row = 0
 
-        # Eingabesprache
-        lbl = ttk.Label(frame, text=t("settings.field.input_language"))
+        # Sprache der Oberfläche
+        lbl = ttk.Label(frame, text=t("settings.field.ui_language"))
         lbl.grid(row=row, column=0, sticky="w", pady=4)
-        self._var_input_lang = tk.StringVar(value=self._draft.language)
+        self._var_ui_lang = tk.StringVar(value=self._draft.language)
         sub = ttk.Frame(frame)
         sub.grid(row=row, column=1, sticky="w")
-        ttk.Radiobutton(sub, text=t("settings.lang.de"), value="de",
-                        variable=self._var_input_lang,
-                        command=self._on_input_lang_changed).pack(side="left")
-        ttk.Radiobutton(sub, text=t("settings.lang.en"), value="en",
-                        variable=self._var_input_lang,
-                        command=self._on_input_lang_changed).pack(side="left", padx=(8, 0))
-        self._other_lang_combo = ttk.Combobox(
-            sub, state="readonly", width=10,
-            values=("fr", "es", "it", "nl", "pl", "pt", "tr", "ru", "ja", "zh"),
-        )
-        self._other_lang_combo.pack(side="left", padx=(8, 0))
-        self._other_lang_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_other_lang_picked())
-        Tooltip(lbl, lambda: t("settings.tooltip.input_language"))
+        for code in ("de", "en"):
+            ttk.Radiobutton(sub, text=t(f"settings.lang.{code}"), value=code,
+                            variable=self._var_ui_lang).pack(side="left", padx=(0, 8))
+        Tooltip(lbl, lambda: t("settings.tooltip.ui_language"))
+        row += 1
+
+        # Eingabesprache
+        ttk.Label(frame, text=t("settings.field.input_language")).grid(row=row, column=0, sticky="w", pady=4)
+        code = self._draft.whisper_language_override
+        self._var_input_lang = tk.StringVar(
+            value=INPUT_LANGUAGES.get(code, code) or t("settings.lang.follow_ui"))
+        in_combo = ttk.Combobox(frame, state="readonly", width=24, textvariable=self._var_input_lang,
+                                values=(t("settings.lang.follow_ui"), *INPUT_LANGUAGES.values()))
+        in_combo.grid(row=row, column=1, sticky="w")
+        Tooltip(in_combo, lambda: t("settings.tooltip.input_language"))
         row += 1
 
         # Ausgabesprache
@@ -306,17 +317,12 @@ class SettingsDialog:
 
         self._refresh_api_gated_widgets()
 
-    def _on_input_lang_changed(self) -> None:
-        v = self._var_input_lang.get()
-        if v in ("de", "en"):
-            self._draft.language = v
-            self._other_lang_combo.set("")
-
-    def _on_other_lang_picked(self) -> None:
-        v = self._other_lang_combo.get()
-        if v:
-            self._draft.language = v
-            self._var_input_lang.set("")
+    def _selected_input_language(self) -> str:
+        """Whisper-Code der Eingabesprache, "" = wie die Oberfläche."""
+        name = self._var_input_lang.get()
+        if name == t("settings.lang.follow_ui"):
+            return ""
+        return next((code for code, label in INPUT_LANGUAGES.items() if label == name), name)
 
     def _update_mode_combo_values(self) -> None:
         valid = self._any_llm_validated()
@@ -435,9 +441,7 @@ class SettingsDialog:
         ttk.Label(frame, text=t("settings.field.overlay_seconds")).grid(row=row, column=0, sticky="w", pady=4)
         self._var_overlay = tk.DoubleVar(value=self._draft.overlay_display_seconds)
         sp = ttk.Spinbox(frame, from_=0.5, to=10.0, increment=0.5, width=8,
-                        textvariable=self._var_overlay,
-                        command=lambda: setattr(self._draft, "overlay_display_seconds",
-                                               float(self._var_overlay.get())))
+                        textvariable=self._var_overlay)
         sp.grid(row=row, column=1, sticky="w")
         Tooltip(sp, lambda: t("settings.tooltip.overlay_seconds"))
         row += 1
@@ -456,9 +460,7 @@ class SettingsDialog:
         ttk.Label(frame, text=t("settings.field.clipboard_delay")).grid(row=row, column=0, sticky="w", pady=4)
         self._var_clipboard = tk.DoubleVar(value=self._draft.clipboard_delay)
         self._clipboard_spin = ttk.Spinbox(frame, from_=0.01, to=1.0, increment=0.05, width=8,
-                                          textvariable=self._var_clipboard,
-                                          command=lambda: setattr(self._draft, "clipboard_delay",
-                                                                 float(self._var_clipboard.get())))
+                                          textvariable=self._var_clipboard)
         self._clipboard_spin.grid(row=row, column=1, sticky="w")
         Tooltip(self._clipboard_spin, lambda: t("settings.tooltip.clipboard_delay"))
         row += 1
@@ -466,9 +468,7 @@ class SettingsDialog:
         ttk.Label(frame, text=t("settings.field.paste_delay")).grid(row=row, column=0, sticky="w", pady=4)
         self._var_paste = tk.DoubleVar(value=self._draft.paste_delay)
         self._paste_spin = ttk.Spinbox(frame, from_=0.05, to=1.0, increment=0.05, width=8,
-                                       textvariable=self._var_paste,
-                                       command=lambda: setattr(self._draft, "paste_delay",
-                                                              float(self._var_paste.get())))
+                                       textvariable=self._var_paste)
         self._paste_spin.grid(row=row, column=1, sticky="w")
         Tooltip(self._paste_spin, lambda: t("settings.tooltip.paste_delay"))
         row += 1
@@ -489,9 +489,7 @@ class SettingsDialog:
         ttk.Label(frame, text=t("settings.field.min_duration")).grid(row=row, column=0, sticky="w", pady=4)
         self._var_min_dur = tk.DoubleVar(value=self._draft.min_duration)
         min_dur_spin = ttk.Spinbox(frame, from_=0.1, to=5.0, increment=0.1, width=8,
-                                   textvariable=self._var_min_dur,
-                                   command=lambda: setattr(self._draft, "min_duration",
-                                                          float(self._var_min_dur.get())))
+                                   textvariable=self._var_min_dur)
         min_dur_spin.grid(row=row, column=1, sticky="w")
         Tooltip(min_dur_spin, lambda: t("settings.tooltip.min_duration"))
         row += 1
@@ -515,21 +513,6 @@ class SettingsDialog:
         for col in (1,):
             frame.columnconfigure(col, weight=1)
         row = 0
-
-        ttk.Label(frame, text=t("settings.field.whisper_language_override")).grid(row=row, column=0, sticky="w", pady=4)
-        self._var_whisper_lang = tk.StringVar(value=self._draft.whisper_language_override or "auto")
-        cb = ttk.Combobox(frame, state="readonly", width=14, textvariable=self._var_whisper_lang,
-                          values=("auto", "de", "en", "fr", "es", "it", "nl", "pl", "pt", "tr", "ru", "ja", "zh"))
-        cb.grid(row=row, column=1, sticky="w")
-        cb.bind("<<ComboboxSelected>>",
-                lambda _e: setattr(self._draft, "whisper_language_override",
-                                  "" if self._var_whisper_lang.get() == "auto" else self._var_whisper_lang.get()))
-        Tooltip(cb, lambda: t("settings.tooltip.whisper_language_override"))
-        HelpButton(frame,
-                   title_provider=lambda: t("settings.help.whisper_language_override.title"),
-                   body_provider=lambda: t("settings.help.whisper_language_override.body")
-                   ).grid(row=row, column=2, padx=4)
-        row += 1
 
         ttk.Label(frame, text=t("settings.field.sample_rate")).grid(row=row, column=0, sticky="w", pady=4)
         self._var_sample_rate = tk.IntVar(value=self._draft.sample_rate)
@@ -576,7 +559,37 @@ class SettingsDialog:
             self._error_var.set(
                 f"{t(f'settings.field.{attr}')}: {t(key, value=getattr(self._draft, attr))}")
             return False
+        for label, var in self._number_fields():
+            if self._read_number(var) is None:
+                self._error_var.set(f"{label}: {t('settings.error.number_invalid')}")
+                return False
         return True
+
+    def _number_fields(self) -> list[tuple[str, tk.Variable]]:
+        """Alle Zahlenfelder mit der Bezeichnung für Fehlermeldungen."""
+        fields = [
+            (t("settings.field.overlay_seconds"), self._var_overlay),
+            (t("settings.field.clipboard_delay"), self._var_clipboard),
+            (t("settings.field.paste_delay"), self._var_paste),
+            (t("settings.field.silence_threshold"), self._var_silence),
+            (t("settings.field.min_duration"), self._var_min_dur),
+        ]
+        for slot_id, variables in self._llm_fields.items():
+            fields.append((f"{t(f'provider.{slot_id}.name')}, {t('settings.llm.field.timeout')}",
+                           variables["timeout"]))
+        return fields
+
+    def _read_number(self, var: tk.Variable) -> float | None:
+        """Wert eines Zahlenfelds, None wenn keine Zahl größer 0 darin steht.
+
+        Liest an `DoubleVar.get()` vorbei: Das wirft bei leerem Feld und kennt
+        kein Dezimalkomma.
+        """
+        try:
+            number = float(str(self._win.getvar(str(var))).strip().replace(",", "."))
+        except ValueError:
+            return None
+        return number if math.isfinite(number) and number > 0 else None
 
     def _find_hotkey_problem(self) -> tuple[str, str] | None:
         """Erstes Hotkey-Feld, das nicht gebunden werden kann oder doppelt ist,
@@ -596,18 +609,11 @@ class SettingsDialog:
         """Übernimmt ALLE UI-Variablen in den Draft — unabhängig davon, ob das
         jeweilige Widget-Event gefeuert hat. Schließt die Lücke, dass z.B. in
         Spinboxen *getippte* (statt per Pfeil gesetzte) Werte sonst nie in den
-        Draft gelangen. Numerische Felder werden defensiv konvertiert; ein
-        ungültiger Wert lässt den bisherigen Draft-Wert unangetastet."""
+        Draft gelangen."""
         d = self._draft
 
-        # Eingabesprache: „Andere…"-Combo hat Vorrang, sonst DE/EN-Radio
-        other = self._other_lang_combo.get().strip()
-        il = self._var_input_lang.get()
-        if il in ("de", "en"):
-            d.language = il
-        elif other:
-            d.language = other
-
+        d.language = self._var_ui_lang.get()
+        d.whisper_language_override = self._selected_input_language()
         d.translate_to_english = (self._var_output_lang.get() == "english")
         d.whisper_model = self._var_whisper_model.get()
         d.whisper_acceleration = self._var_acceleration.get()
@@ -620,21 +626,18 @@ class SettingsDialog:
         d.log_file = self._var_log_file.get()
         d.log_level = self._var_log_level.get()
         d.rdp_mode = bool(self._var_rdp.get())
-        wl = self._var_whisper_lang.get()
-        d.whisper_language_override = "" if wl == "auto" else wl
+        d.sample_rate = int(self._var_sample_rate.get())
 
-        for var, attr, cast in (
-            (self._var_overlay, "overlay_display_seconds", float),
-            (self._var_clipboard, "clipboard_delay", float),
-            (self._var_paste, "paste_delay", float),
-            (self._var_silence, "silence_threshold", float),
-            (self._var_min_dur, "min_duration", float),
-            (self._var_sample_rate, "sample_rate", int),
+        for var, attr in (
+            (self._var_overlay, "overlay_display_seconds"),
+            (self._var_clipboard, "clipboard_delay"),
+            (self._var_paste, "paste_delay"),
+            (self._var_silence, "silence_threshold"),
+            (self._var_min_dur, "min_duration"),
         ):
-            try:
-                setattr(d, attr, cast(var.get()))
-            except (tk.TclError, ValueError):
-                pass  # ungültige Eingabe → bisherigen Draft-Wert behalten
+            number = self._read_number(var)
+            if number is not None:  # sonst meldet _validate das Feld
+                setattr(d, attr, number)
 
     def _on_save(self) -> None:
         """Speichern: validieren, Draft persistieren/anwenden, ggf. Neustart
@@ -727,6 +730,7 @@ class SettingsDialog:
 
         # ---- Provider-Karten -----------------------------------------
         self._llm_status_vars: dict[str, tk.StringVar] = {}
+        self._llm_fields: dict[str, dict[str, tk.Variable]] = {}
 
         # Anthropic
         anth = ttk.LabelFrame(frame, text=t("settings.llm.section.anthropic"), padding=8)
@@ -792,6 +796,24 @@ class SettingsDialog:
             help_key="settings.llm.help.ollama_base_url",
         )
 
+        # Zugangsdaten, für die ein erfolgreicher Test vorliegt. Weichen die
+        # Felder beim Speichern davon ab, gilt der Anbieter als ungeprüft.
+        self._llm_tested = {
+            slot_id: self._llm_identity(self._llm_values(slot_id))
+            for slot_id in ("anthropic", "openai") if self._draft.llm_validated(slot_id)
+        }
+
+    def _llm_values(self, slot_id: str) -> dict:
+        """Aktuelle Feldwerte eines Anbieters im Format des llm-Blocks."""
+        return {
+            name: self._read_number(var) if name == "timeout" else var.get().strip()
+            for name, var in self._llm_fields[slot_id].items()
+        }
+
+    @staticmethod
+    def _llm_identity(values: dict) -> tuple:
+        return tuple(values.get(name, "") for name in ("api_key", "base_url", "model"))
+
     def _build_provider_card(
         self,
         parent: ttk.LabelFrame,
@@ -800,6 +822,7 @@ class SettingsDialog:
         fields: list[tuple[str, tk.Variable, str]],
         help_key: str | None = None,
     ) -> None:
+        self._llm_fields[slot_id] = {fname: var for fname, var, _kind in fields}
         row = 0
         for fname, var, kind in fields:
             ttk.Label(parent, text=t(f"settings.llm.field.{fname}")).grid(row=row, column=0, sticky="w", pady=2)
@@ -838,82 +861,39 @@ class SettingsDialog:
 
     def _on_llm_test(self, slot_id: str) -> None:
         status_var = self._llm_status_vars[slot_id]
+        values = self._llm_values(slot_id)
+        if values["timeout"] is None:
+            status_var.set(f"{t('settings.llm.field.timeout')}: {t('settings.error.number_invalid')}")
+            return
         status_var.set(t("provider.test.in_progress"))
         self._win.update_idletasks()
-
-        if slot_id == "anthropic":
-            ok, err = _ping_anthropic(
-                self._var_llm_anth_key.get().strip(),
-                self._var_llm_anth_model.get().strip(),
-                float(self._var_llm_anth_timeout.get()),
-            )
-        elif slot_id == "openai":
-            ok, err = _ping_openai(
-                self._var_llm_oai_key.get().strip(),
-                self._var_llm_oai_url.get().strip(),
-                self._var_llm_oai_model.get().strip(),
-                float(self._var_llm_oai_timeout.get()),
-            )
-        elif slot_id == "ollama":
-            ok, err = _ping_ollama(
-                self._var_llm_oll_url.get().strip(),
-                self._var_llm_oll_model.get().strip(),
-                float(self._var_llm_oll_timeout.get()),
-            )
-        else:
-            ok, err = False, f"unknown slot {slot_id}"
+        ok, err = _ping(slot_id, values)
 
         # Ergebnis nur in den Draft schreiben — NICHT nach state.json. Erst
         # „Speichern" persistiert (via _persist_llm_draft → apply_settings).
         # So überlebt ein Testergebnis kein „Abbrechen". Die getesteten
         # Feldwerte wandern mit in den Draft, damit das API-Gating
         # (_any_llm_validated) sofort korrekt greift.
-        providers = self._draft.llm.setdefault("providers", {})
-        slot = providers.setdefault(slot_id, {})
-        if slot_id == "anthropic":
-            slot["api_key"] = self._var_llm_anth_key.get().strip()
-            slot["model"] = self._var_llm_anth_model.get().strip()
-            slot["timeout"] = float(self._var_llm_anth_timeout.get())
-        elif slot_id == "openai":
-            slot["api_key"] = self._var_llm_oai_key.get().strip()
-            slot["base_url"] = self._var_llm_oai_url.get().strip()
-            slot["model"] = self._var_llm_oai_model.get().strip()
-            slot["timeout"] = float(self._var_llm_oai_timeout.get())
-        elif slot_id == "ollama":
-            slot["base_url"] = self._var_llm_oll_url.get().strip()
-            slot["model"] = self._var_llm_oll_model.get().strip()
-            slot["timeout"] = float(self._var_llm_oll_timeout.get())
-        slot["validated"] = ok
-
+        self._draft.llm.setdefault("providers", {})[slot_id] = {**values, "validated": ok}
+        identity = self._llm_identity(values)
         if ok:
+            self._llm_tested[slot_id] = identity
             status_var.set(t("provider.test.success"))
         else:
-            short = (err or "")[:80]
-            status_var.set(t("provider.test.error", detail=short))
+            if self._llm_tested.get(slot_id) == identity:
+                del self._llm_tested[slot_id]
+            status_var.set(t("provider.test.error", detail=(err or "")[:80]))
 
         self._refresh_api_gated_widgets()
 
     def _persist_llm_draft(self) -> None:
         """Schreibt die UI-Variablen ins draft.llm-Schema und entfernt Legacy-Felder."""
         providers = self._draft.llm.setdefault("providers", {})
-        providers["anthropic"] = {
-            "api_key": self._var_llm_anth_key.get().strip(),
-            "model": self._var_llm_anth_model.get().strip(),
-            "timeout": float(self._var_llm_anth_timeout.get()),
-            "validated": providers.get("anthropic", {}).get("validated", False),
-        }
-        providers["openai"] = {
-            "api_key": self._var_llm_oai_key.get().strip(),
-            "base_url": self._var_llm_oai_url.get().strip(),
-            "model": self._var_llm_oai_model.get().strip(),
-            "timeout": float(self._var_llm_oai_timeout.get()),
-            "validated": providers.get("openai", {}).get("validated", False),
-        }
-        providers["ollama"] = {
-            "base_url": self._var_llm_oll_url.get().strip(),
-            "model": self._var_llm_oll_model.get().strip(),
-            "timeout": float(self._var_llm_oll_timeout.get()),
-        }
+        for slot_id in self._llm_fields:
+            values = self._llm_values(slot_id)
+            if slot_id != "ollama":  # dort gibt es keinen Prüfstatus
+                values["validated"] = self._llm_tested.get(slot_id) == self._llm_identity(values)
+            providers[slot_id] = values
         self._draft.anthropic_api_key = providers["anthropic"]["api_key"]
         self._draft.anthropic_model = providers["anthropic"]["model"]
         self._draft.anthropic_timeout = providers["anthropic"]["timeout"]

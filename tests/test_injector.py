@@ -79,3 +79,15 @@ def test_permanently_locked_clipboard_raises_and_sends_no_paste(clipboard):
     with pytest.raises(module.pyperclip.PyperclipException):
         TextInjector(Config()).inject("Hallo")
     assert clipboard.pasted == []
+
+
+def test_delays_follow_the_settings_live(clipboard):
+    config = Config(rdp_mode=True)
+    injector = TextInjector(config)
+    injector.inject("Hallo")
+    assert clipboard.sleeps == pytest.approx([0.2, 0.401, 0.2])
+
+    clipboard.sleeps.clear()
+    config.rdp_mode = False
+    injector.inject("Hallo")
+    assert clipboard.sleeps == pytest.approx([0.05, 0.101, 0.05])

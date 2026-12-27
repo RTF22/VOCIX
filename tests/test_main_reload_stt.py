@@ -69,7 +69,7 @@ def test_reload_success_persists_state_and_swaps_stt(monkeypatch, tmp_path):
     assert app._stt is new_stt
     assert app._config.whisper_model == "medium"
     assert fake_state == {"whisper_model": "medium", "whisper_acceleration": "auto"}
-    tray.update_whisper_settings.assert_called_once_with(model="medium", acceleration="auto")
+    tray.refresh.assert_called_once_with()
     # Erfolgs-Toast: zwei Calls (initial "loading…" via show, dann "loaded" via show_temporary)
     overlay.show.assert_called_once()
     assert overlay.show_temporary.call_count == 1
@@ -95,7 +95,7 @@ def test_reload_exception_keeps_state_unchanged(monkeypatch, tmp_path):
     assert app._stt is initial_stt
     assert app._config.whisper_model == "small"
     assert fake_state == {}
-    tray.update_whisper_settings.assert_not_called()
+    tray.refresh.assert_not_called()
     # Fehler-Toast wurde gezeigt
     overlay.show_temporary.assert_called_once()
     args = overlay.show_temporary.call_args

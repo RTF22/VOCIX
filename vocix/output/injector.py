@@ -44,16 +44,16 @@ class TextInjector:
     """
 
     def __init__(self, config: Config):
-        self._clipboard_delay = config.clipboard_delay
-        self._paste_delay = config.paste_delay
-        if config.rdp_mode:
-            logger.info("TextInjector: RDP mode active (clipboard_delay=%.2fs, paste_delay=%.2fs)",
-                        self._clipboard_delay, self._paste_delay)
+        self._config = config
 
     def inject(self, text: str) -> None:
         if not text.strip():
             logger.warning("Empty text, nothing to inject")
             return
+
+        # Bei jedem Einfügen gelesen, damit Änderungen im Dialog sofort gelten
+        clipboard_delay = self._config.effective_clipboard_delay
+        paste_delay = self._config.effective_paste_delay
 
         # None signalisiert "Restore überspringen" — pyperclip.paste() liefert bei
         # Bild/Datei-Clipboards "", der Restore würde den Nicht-Text-Inhalt zerstören.
@@ -73,7 +73,7 @@ class TextInjector:
             # Text in Zwischenablage
             _with_retry(pyperclip.copy, text)
             # Pause damit die Zwischenablage (und ggf. RDP-Sync) bereit ist
-            time.sleep(self._clipboard_delay)
+            time.sleep(clipboard_delay)
             # Ctrl+V senden
             keyboard.send("ctrl+v")
             # Pause damit die Anwendung den Paste verarbeiten kann.
@@ -81,14 +81,14 @@ class TextInjector:
             # Zeichen), aber bei 2 s abgeriegelt — sonst fühlt sich die App nach
             # einem langen Diktat/Business-Output wie eingefroren an.
             extra_delay = min(len(text) / 5000, 2.0)
-            time.sleep(self._paste_delay + extra_delay)
+            time.sleep(paste_delay + extra_delay)
             logger.info("Text injected (%d chars, paste_delay=%.2fs)",
-                        len(text), self._paste_delay + extra_delay)
+                        len(text), paste_delay + extra_delay)
         except Exception as e:
             logger.error("Inject failed: %s", e)
             raise
         finally:
-            time.sleep(self._clipboard_delay)
+            time.sleep(clipboard_delay)
             if original_clipboard is not None:
                 try:
                     _with_retry(pyperclip.copy, original_clipboard)

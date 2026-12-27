@@ -146,10 +146,9 @@ class VocixApp:
             current_mode=self._current_mode,
             on_mode_change=self._set_mode,
             on_quit=self._quit,
+            config=self._config,
             on_language_change=self._set_language,
-            current_language=self._config.language,
             on_translate_toggle=self._set_translate,
-            translate_to_english=self._config.translate_to_english,
             history=self._history,
             stats=self._stats,
             snippets=self._snippets,
@@ -161,9 +160,7 @@ class VocixApp:
             on_show_about=self._show_about,
             on_show_stats=self._overlay.show_stats,
             on_overlay_message=self._overlay.show_temporary,
-            current_whisper_model=self._config.whisper_model,
             on_whisper_model_change=self._set_whisper_model,
-            current_whisper_acceleration=self._config.whisper_acceleration,
             on_whisper_acceleration_change=self._set_whisper_acceleration,
             cuda_available=cuda_available(),
             on_open_settings=self.open_settings,
@@ -243,7 +240,7 @@ class VocixApp:
         with update_state() as state:
             state["language"] = code
         # Tray-Menü neu aufbauen (Labels jetzt in neuer Sprache)
-        self._tray.update_language(code)
+        self._tray.refresh()
         self._overlay.show_temporary(t("overlay.ready"), "done")
         logger.info("Language switched: %s", code)
 
@@ -307,10 +304,7 @@ class VocixApp:
                 gc.collect()
                 with update_state() as state:
                     state.update(changes)
-                self._tray.update_whisper_settings(
-                    model=target_model,
-                    acceleration=target_accel,
-                )
+                self._tray.refresh()
                 logger.info("Whisper STT reloaded: model=%s, device=%s",
                             target_model, new_stt.device)
                 self._overlay.show_temporary(
@@ -509,12 +503,11 @@ class VocixApp:
     # einmalig angehängt) — Änderungen daran greifen erst nach einem Neustart.
     _RESTART_REQUIRED_FIELDS = ("log_level", "log_file")
     _WHISPER_FIELDS = ("whisper_model", "whisper_acceleration", "whisper_model_dir")
-    _INJECTOR_FIELDS = ("clipboard_delay", "paste_delay", "rdp_mode")
 
     def apply_settings(self, new_config) -> bool:
         """Übernimmt einen neuen Config-Stand: Hotkeys neu binden,
-        persistieren, dann selektiv Sprache umschalten, Whisper neu laden,
-        Injector neu bauen, Tray refreshen — abhängig vom Diff zur alten Config.
+        persistieren, dann selektiv Sprache umschalten, Tray refreshen und
+        Whisper neu laden — abhängig vom Diff zur alten Config.
 
         Die Hotkeys kommen zuerst, weil nur sie scheitern können: Bei
         `HotkeyBindError` sind die alten wieder aktiv, Config und state.json
@@ -559,12 +552,6 @@ class VocixApp:
 
         if old.language != new_config.language:
             i18n.set_language(new_config.language)
-
-        # Injector cached clipboard_delay/paste_delay/rdp_mode im Konstruktor —
-        # bei Änderung neu erzeugen, damit die neuen Werte greifen.
-        if (getattr(self, "_injector", None) is not None
-                and any(getattr(old, f) != getattr(new_config, f) for f in self._INJECTOR_FIELDS)):
-            self._injector = TextInjector(self._config)
 
         if self._tray is not None:
             self._tray.refresh()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -43,15 +44,34 @@ def test_update_from_copies_all_fields_in_place():
     assert target.llm == {"default": "openai", "providers": {"openai": {"validated": True}}}
 
 
-def test_update_from_reapplies_post_init_rdp_delays():
-    target = config_module.Config(rdp_mode=False, clipboard_delay=0.05)
-    source = config_module.Config(rdp_mode=True, clipboard_delay=0.05)
+def test_rdp_delays_end_with_rdp_mode():
+    cfg = config_module.Config(rdp_mode=True)
+    assert (cfg.effective_clipboard_delay, cfg.effective_paste_delay) == (0.2, 0.4)
 
-    target.update_from(source)
+    cfg.update_from(replace(cfg, rdp_mode=False))
 
-    # __post_init__ erhöht die Delays im RDP-Modus automatisch
-    assert target.clipboard_delay >= 0.15
-    assert target.paste_delay >= 0.3
+    assert (cfg.effective_clipboard_delay, cfg.effective_paste_delay) == (0.05, 0.1)
+
+
+def test_longer_own_delays_are_kept_in_rdp_mode():
+    cfg = config_module.Config(rdp_mode=True, clipboard_delay=0.5, paste_delay=0.8)
+    assert (cfg.effective_clipboard_delay, cfg.effective_paste_delay) == (0.5, 0.8)
+
+
+def test_rdp_delays_saved_by_older_versions_are_dropped(isolated_state, tmp_path):
+    """Bis 1.5.2 standen die RDP-Mindestwerte in den Feldern des Nutzers."""
+    isolated_state.write_text(json.dumps({"rdp_mode": True, "clipboard_delay": 0.2, "paste_delay": 0.4}))
+    cfg = config_module.Config.load(env_file=tmp_path / "keine.env")
+    assert (cfg.clipboard_delay, cfg.paste_delay) == (0.05, 0.1)
+
+
+def test_input_language_survives_restart(isolated_state, tmp_path, monkeypatch):
+    """Bis 1.5.2 schrieb der Dialog „fr“ in `language`, beim Start fiel es weg."""
+    monkeypatch.delenv("VOCIX_LANGUAGE", raising=False)
+    monkeypatch.delenv("VOCIX_WHISPER_LANGUAGE", raising=False)
+    isolated_state.write_text(json.dumps({"language": "fr", "whisper_language_override": ""}))
+    cfg = config_module.Config.load(env_file=tmp_path / "keine.env")
+    assert (cfg.language, cfg.whisper_language) == ("de", "fr")
 
 
 def test_save_and_load_translate_flag(isolated_state):
