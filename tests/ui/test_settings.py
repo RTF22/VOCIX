@@ -460,3 +460,15 @@ def test_anthropic_slot_survives_restart_and_second_save(root, tmp_path, monkeyp
     resolved = Config.load(env_file=tmp_path / "keine.env").llm_resolve("anthropic")
     assert (resolved.api_key, resolved.model, resolved.timeout) == (
         "sk-ant-test", "claude-opus-5-6", 42.0)
+
+
+def test_dialog_stays_when_overlay_message_ends(root):
+    """Die Meldung „Eingefügt“ steht noch, während der Dialog aufgeht."""
+    root.deiconify()
+    root.update()
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=lambda c: None)
+    root.update()
+    root.withdraw()  # so blendet sich das Overlay aus
+    root.update()
+    assert dlg._win.winfo_viewable()
+    dlg.destroy()

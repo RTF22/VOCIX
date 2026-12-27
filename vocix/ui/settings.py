@@ -101,15 +101,8 @@ class SettingsDialog:
 
         self._win = tk.Toplevel(parent)
         self._win.title(t("settings.title"))
-        # transient() nur, wenn der Parent ein sichtbares Toplevel ist —
-        # sonst (Overlay-Root mit overrideredirect+withdraw) bleibt das
-        # Toplevel ungemappt/unsichtbar.
-        try:
-            top = parent.winfo_toplevel()
-            if top.winfo_viewable():
-                self._win.transient(top)
-        except tk.TclError:
-            pass
+        # Kein transient(parent): Der Parent ist das Overlay, und mit dessen
+        # Meldungen verschwände auch der Dialog.
         self._win.protocol("WM_DELETE_WINDOW", self._on_cancel)
 
         self.notebook = ttk.Notebook(self._win)
