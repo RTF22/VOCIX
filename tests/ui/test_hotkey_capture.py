@@ -1,4 +1,3 @@
-import tkinter as tk
 from types import SimpleNamespace
 
 import keyboard
@@ -40,17 +39,6 @@ def test_keysym_to_hotkey_translates_names_unknown_to_keyboard(keysym, expected)
 
 def test_keysym_to_hotkey_ignores_windows_key():
     assert keysym_to_hotkey("Win_L", set()) is None
-
-
-@pytest.fixture(scope="module")
-def root():
-    try:
-        r = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Kein Display verfuegbar")
-    r.withdraw()
-    yield r
-    r.destroy()
 
 
 @pytest.fixture
