@@ -713,9 +713,16 @@ class SettingsDialog:
         anth = ttk.LabelFrame(frame, text=t("settings.llm.section.anthropic"), padding=8)
         anth.grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
         anth.columnconfigure(1, weight=1)
-        self._var_llm_anth_key = tk.StringVar(value=self._draft.anthropic_api_key or "")
-        self._var_llm_anth_model = tk.StringVar(value=self._draft.anthropic_model)
-        self._var_llm_anth_timeout = tk.DoubleVar(value=self._draft.anthropic_timeout)
+        # Nach dem ersten Speichern stehen die Werte nur noch im llm-Block. Die
+        # alten Felder sind dann nach einem Neustart leer und dienen nur noch als
+        # Rückfall (Bestand vor der Migration, Key aus der .env).
+        slot_anth = (self._draft.llm.get("providers") or {}).get("anthropic") or {}
+        self._var_llm_anth_key = tk.StringVar(
+            value=slot_anth.get("api_key") or self._draft.anthropic_api_key or "")
+        self._var_llm_anth_model = tk.StringVar(
+            value=slot_anth.get("model") or self._draft.anthropic_model)
+        self._var_llm_anth_timeout = tk.DoubleVar(
+            value=slot_anth.get("timeout") or self._draft.anthropic_timeout)
         self._llm_status_vars["anthropic"] = tk.StringVar(value="")
         self._build_provider_card(
             anth, slot_id="anthropic",

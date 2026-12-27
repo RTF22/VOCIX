@@ -199,3 +199,39 @@ def test_scrollbar_appears_only_when_content_does_not_fit(root, base_config):
     win.update()
     assert llm._bar_visible is True
     dlg.destroy()
+
+
+def test_anthropic_slot_survives_restart_and_second_save(root, tmp_path, monkeypatch):
+    """Regression: Nach dem ersten Speichern steht der Key nur noch im llm-Block.
+    Der Dialog las nach einem Neustart aber die geleerten Altfelder und
+    überschrieb Key, Modell und Timeout beim nächsten Speichern."""
+    from unittest.mock import MagicMock
+    from vocix.main import VocixApp
+
+    monkeypatch.setattr("vocix.config.STATE_FILE", tmp_path / "state.json")
+    for name in ("ANTHROPIC_API_KEY", "VOCIX_LLM_ANTHROPIC_API_KEY",
+                 "VOCIX_LLM_ANTHROPIC_MODEL", "VOCIX_LLM_ANTHROPIC_TIMEOUT"):
+        monkeypatch.delenv(name, raising=False)
+
+    def open_dialog_after_start():
+        app = VocixApp.__new__(VocixApp)
+        app._config = Config.load(env_file=tmp_path / "keine.env")
+        app._tray = app._overlay = MagicMock()
+        app._injector = None
+        return SettingsDialog(root, config=app._config, on_apply=app.apply_settings)
+
+    dlg = open_dialog_after_start()
+    dlg._var_llm_anth_key.set("sk-ant-test")
+    dlg._var_llm_anth_model.set("claude-opus-5-6")
+    dlg._var_llm_anth_timeout.set(42.0)
+    dlg._on_save()
+
+    dlg = open_dialog_after_start()
+    assert dlg._var_llm_anth_key.get() == "sk-ant-test"
+    assert dlg._var_llm_anth_model.get() == "claude-opus-5-6"
+    assert dlg._var_llm_anth_timeout.get() == pytest.approx(42.0)
+    dlg._on_save()  # nichts geändert
+
+    resolved = Config.load(env_file=tmp_path / "keine.env").llm_resolve("anthropic")
+    assert (resolved.api_key, resolved.model, resolved.timeout) == (
+        "sk-ant-test", "claude-opus-5-6", 42.0)
