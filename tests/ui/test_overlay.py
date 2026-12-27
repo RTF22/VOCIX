@@ -1,9 +1,15 @@
-"""Tests für die Anzeigedauer im Status-Overlay — ohne echtes Fenster."""
+"""Tests für Anzeigedauer und Breite des Status-Overlays."""
+import json
+import re
+import threading
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from vocix import i18n
+from vocix.config import Config
 from vocix.ui.overlay import StatusOverlay
 
 
@@ -41,3 +47,27 @@ def test_older_timer_does_not_hide_newer_message(overlay):
     overlay._root.withdraw.assert_not_called()
     hide_second()
     overlay._root.withdraw.assert_called_once()
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_every_message_fits_on_the_screen(language):
+    """Das Fenster beginnt 300 px vor dem rechten Bildschirmrand."""
+    texts = json.loads((Path(i18n.__file__).parent / "locales" / f"{language}.json").read_text(encoding="utf-8"))
+    messages = {key: re.sub(r"{\w+}", "large-v3-turbo", text) for key, text in texts.items()
+                if key.startswith(("overlay.", "toast."))}
+    assert len(messages) > 20
+    too_wide, measured = {}, threading.Event()
+    overlay = StatusOverlay(Config())
+
+    def measure():
+        for key, text in messages.items():
+            overlay._label.configure(text=text)
+            overlay._root.update_idletasks()
+            if overlay._root.winfo_reqwidth() > 300:
+                too_wide[key] = overlay._root.winfo_reqwidth()
+        measured.set()
+
+    overlay._schedule(measure)
+    assert measured.wait(10)
+    overlay.destroy()
+    assert too_wide == {}

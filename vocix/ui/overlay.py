@@ -1,3 +1,4 @@
+import gc
 import logging
 import threading
 import tkinter as tk
@@ -93,12 +94,19 @@ class StatusOverlay:
         self._ready.set()
         self._root.mainloop()
 
+        # Tcl bricht den Prozess ab, wenn das letzte Tk-Objekt in einem anderen
+        # Thread freigegeben wird. Deshalb hier alles loslassen, auch Zyklen.
+        self._root = self._label = self._meter_canvas = None
+        self._about_window = self._stats_window = self._settings_dialog = None
+        gc.collect()
+
     def _schedule(self, func) -> None:
-        if self._root is not None:
+        root = self._root
+        if root is not None:
             try:
-                self._root.after(0, func)
-            except tk.TclError:
-                pass
+                root.after(0, func)
+            except (tk.TclError, RuntimeError):
+                pass  # Overlay wird gerade beendet
 
     def show(self, text: str, status: str = "processing", badge: str | None = None) -> None:
         color = self._STATUS_COLORS.get(status, "#2c3e50")
@@ -351,10 +359,15 @@ class StatusOverlay:
         self._schedule(_open)
 
     def destroy(self) -> None:
+        """Beendet das Overlay und wartet kurz auf seinen Thread."""
         def _quit():
             self._meter_active = False
+            if self._settings_dialog is not None:
+                self._settings_dialog.destroy()
             if self._root:
                 self._root.quit()
                 self._root.destroy()
 
         self._schedule(_quit)
+        if threading.current_thread() is not self._thread:
+            self._thread.join(timeout=1.0)

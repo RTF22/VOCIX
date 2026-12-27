@@ -1,3 +1,5 @@
+import threading
+import time
 from dataclasses import replace
 
 import pytest
@@ -189,6 +191,57 @@ def test_api_key_masked_display_for_saved_key(root):
     dlg.destroy()
 
 
+def _wait_for(root, condition):
+    deadline = time.monotonic() + 5
+    while not condition() and time.monotonic() < deadline:
+        root.update()
+        time.sleep(0.01)
+    assert condition()
+
+
+@pytest.fixture
+def slow_ping(monkeypatch):
+    """Anbieter, der erst antwortet, wenn der Test es erlaubt."""
+    answer = threading.Event()
+
+    def ping(key, model, timeout):
+        answer.wait(5)
+        return False, "keine Antwort"
+
+    monkeypatch.setattr("vocix.ui.settings._ping_anthropic", ping)
+    yield answer
+    answer.set()
+
+
+def test_dialog_stays_usable_during_provider_test(root, slow_ping):
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=lambda c: None)
+    button = dlg._llm_test_buttons["anthropic"]
+    clicked = time.monotonic()
+    button.invoke()
+    assert time.monotonic() - clicked < 1
+    root.update()
+    assert dlg._llm_status_vars["anthropic"].get() == t("provider.test.in_progress")
+    assert button.instate(["disabled"])  # kein zweiter Test gleichzeitig
+    slow_ping.set()
+    _wait_for(root, lambda: "keine Antwort" in dlg._llm_status_vars["anthropic"].get())
+    assert button.instate(["!disabled"])
+    dlg.destroy()
+
+
+def test_dialog_can_be_closed_during_provider_test(root, slow_ping, monkeypatch):
+    errors = []
+    monkeypatch.setattr(root, "report_callback_exception", lambda *e: errors.append(e))
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=lambda c: None)
+    dlg._on_llm_test("anthropic")
+    dlg.destroy()
+    slow_ping.set()
+    until = time.monotonic() + 0.3
+    while time.monotonic() < until:
+        root.update()
+        time.sleep(0.01)
+    assert errors == []
+
+
 def test_llm_anthropic_test_marks_validated_in_draft_not_state(root, tmp_path, monkeypatch):
     """Provider-Test schreibt das Ergebnis in den Draft, NICHT sofort nach
     state.json — erst Speichern persistiert (überlebt Abbrechen)."""
@@ -201,6 +254,7 @@ def test_llm_anthropic_test_marks_validated_in_draft_not_state(root, tmp_path, m
     monkeypatch.setattr("vocix.ui.settings._ping_anthropic",
                         lambda key, model, timeout: (True, ""))
     dlg._on_llm_test("anthropic")
+    _wait_for(root, lambda: dlg._llm_status_vars["anthropic"].get() == t("provider.test.success"))
     import json
     # state.json bleibt unangetastet
     assert json.loads(state_file.read_text()) == {}

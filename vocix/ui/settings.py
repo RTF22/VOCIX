@@ -10,6 +10,8 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import queue
+import threading
 import tkinter as tk
 from dataclasses import replace
 from tkinter import ttk
@@ -731,6 +733,7 @@ class SettingsDialog:
         # ---- Provider-Karten -----------------------------------------
         self._llm_status_vars: dict[str, tk.StringVar] = {}
         self._llm_fields: dict[str, dict[str, tk.Variable]] = {}
+        self._llm_test_buttons: dict[str, ttk.Button] = {}
 
         # Anthropic
         anth = ttk.LabelFrame(frame, text=t("settings.llm.section.anthropic"), padding=8)
@@ -844,6 +847,7 @@ class SettingsDialog:
         btn = ttk.Button(parent, text=t("settings.button.test"),
                          command=lambda s=slot_id: self._on_llm_test(s))
         btn.grid(row=row, column=0, sticky="w", pady=(4, 0))
+        self._llm_test_buttons[slot_id] = btn
         ttk.Label(parent, textvariable=self._llm_status_vars[slot_id]).grid(
             row=row, column=1, sticky="w", padx=(8, 0), pady=(4, 0)
         )
@@ -866,8 +870,24 @@ class SettingsDialog:
             status_var.set(f"{t('settings.llm.field.timeout')}: {t('settings.error.number_invalid')}")
             return
         status_var.set(t("provider.test.in_progress"))
-        self._win.update_idletasks()
-        ok, err = _ping(slot_id, values)
+        self._llm_test_buttons[slot_id].state(["disabled"])
+        # Der Thread kennt nur die Werte und die Queue: Tk-Objekte dürfen
+        # außerhalb des Tk-Threads weder benutzt noch freigegeben werden.
+        answer: queue.SimpleQueue = queue.SimpleQueue()
+        threading.Thread(target=lambda: answer.put(_ping(slot_id, values)),
+                         name="ProviderTest", daemon=True).start()
+        self._await_llm_test(slot_id, values, answer)
+
+    def _await_llm_test(self, slot_id: str, values: dict, answer: queue.SimpleQueue) -> None:
+        if not self._win.winfo_exists():
+            return
+        try:
+            ok, err = answer.get_nowait()
+        except queue.Empty:
+            self._win.after(50, self._await_llm_test, slot_id, values, answer)
+            return
+        self._llm_test_buttons[slot_id].state(["!disabled"])
+        status_var = self._llm_status_vars[slot_id]
 
         # Ergebnis nur in den Draft schreiben — NICHT nach state.json. Erst
         # „Speichern" persistiert (via _persist_llm_draft → apply_settings).

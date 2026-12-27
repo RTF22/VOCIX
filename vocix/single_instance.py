@@ -1,8 +1,8 @@
 """Single-Instance-Guard per Windows Named Mutex.
 
 acquire() liefert True beim ersten Prozess und reserviert das Mutex-Handle
-als Modul-Attribut bis zum Prozessende (Windows gibt das Mutex automatisch
-beim Exit frei). Weitere Prozesse bekommen False und können gezielt
+als Modul-Attribut bis release() oder zum Prozessende (Windows gibt das Mutex
+beim Exit automatisch frei). Weitere Prozesse bekommen False und können gezielt
 terminieren.
 """
 
@@ -38,3 +38,11 @@ def acquire() -> bool:
         return False
     _handle = handle
     return True
+
+
+def release() -> None:
+    """Gibt den Platz frei, damit beim Neustart die neue Instanz starten darf."""
+    global _handle
+    if _handle is not None:
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(_handle))
+        _handle = None

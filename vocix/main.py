@@ -579,6 +579,7 @@ class VocixApp:
         aktuellen sauber herunter und erzwingt nach kurzer Frist os._exit —
         analog zum Update-Helper (non-daemon Threads würden sonst hängen)."""
         logger.info("Restarting VOCIX to apply restart-only settings")
+        single_instance.release()
         try:
             if getattr(sys, "frozen", False):
                 args = [sys.executable]
@@ -588,11 +589,13 @@ class VocixApp:
             subprocess.Popen(args, creationflags=flags, close_fds=True)
         except Exception as e:
             logger.error("Restart spawn failed: %s", e, exc_info=True)
+            single_instance.acquire()
             if self._overlay is not None:
                 self._overlay.show_temporary(t("overlay.error"), "error")
             return
-        self._quit()
         threading.Timer(2.0, lambda: os._exit(0)).start()
+        # Der Dialog ruft aus dem Overlay-Thread auf, und _quit() wartet auf ihn.
+        threading.Thread(target=self._quit, name="Restart", daemon=True).start()
 
     def open_settings(self) -> None:
         """Tray-Callback: Settings-Dialog im Overlay-Tk-Thread öffnen."""
@@ -610,10 +613,6 @@ class VocixApp:
         except Exception as e:
             logger.warning("Tray stop failed: %s", e)
         self._overlay.destroy()
-        # tkinter-Thread kurz Zeit geben, sauber abzuräumen
-        overlay_thread = getattr(self._overlay, "_thread", None)
-        if overlay_thread is not None:
-            overlay_thread.join(timeout=1.0)
         # Main-Thread aus run() entlassen. sys.exit() hier wirkt nur im
         # Tray-Thread (Daemon) und würde den Prozess nicht beenden.
         self._quit_event.set()
