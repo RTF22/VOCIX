@@ -81,9 +81,9 @@ class VocixApp:
     _LONG_NOTICE_SECONDS = 8.0
 
     _STATE_PERSISTED_FIELDS = (
-        "language", "whisper_model", "whisper_acceleration", "translate_to_english",
+        "language", "translate_to_english",
         "default_mode", "hotkey_record", "hotkey_mode_a", "hotkey_mode_b", "hotkey_mode_c", "hotkey_mode_d",
-        "log_level", "log_file", "whisper_model_dir",
+        "log_level", "log_file",
         "overlay_display_seconds",
         "rdp_mode", "clipboard_delay", "paste_delay",
         "silence_threshold", "min_duration", "input_device",
@@ -120,7 +120,8 @@ class VocixApp:
         self._overlay.show(t("overlay.loading_model"), "processing")
 
         self._recorder = AudioRecorder(self._config, on_limit=self._on_record_limit)
-        self._overlay.set_level_source(lambda: self._recorder.current_level)
+        self._overlay.set_level_source(
+            lambda: self._recorder.current_level, is_recording=lambda: self._recorder.is_recording)
         self._startup_notice: str | None = None
         self._load_initial_stt()
         self._stt_reload_lock = threading.Lock()
@@ -199,7 +200,10 @@ class VocixApp:
                 sys.exit(1)
             logger.warning("Using local model '%s' from %s instead", config.whisper_model, config.whisper_model_dir)
             self._stt = fallback
-            self._startup_notice = t("overlay.model_fallback", wanted=wanted, active=config.whisper_model)
+            if config.whisper_model == wanted:
+                self._startup_notice = t("overlay.model_dir_fallback")
+            else:
+                self._startup_notice = t("overlay.model_fallback", wanted=wanted, active=config.whisper_model)
             return
         if fell_back_to_cpu:
             logger.warning("GPU path unavailable — switched permanently to CPU")
@@ -265,18 +269,20 @@ class VocixApp:
         auf das alte STT-Objekt — der Tausch hier ist also race-frei. Ein zweiter
         Reload-Versuch während eines laufenden Reloads wird abgewiesen.
         """
-        target_model = model if model is not None else self._config.whisper_model
-        target_accel = acceleration if acceleration is not None else self._config.whisper_acceleration
-        changes = {"whisper_model": target_model, "whisper_acceleration": target_accel}
-        # Nur bei ausdrücklicher Wahl: Ein Eintrag in state.json hätte Vorrang
-        # vor VOCIX_MODEL_DIR.
-        if model_dir is not None:
-            changes["whisper_model_dir"] = model_dir
+        # Nur, was ausdrücklich gewählt wurde: Läuft ein Ausweichmodell, soll in
+        # state.json der eigentliche Wunsch stehen bleiben. Ein Ordner dort hätte
+        # außerdem Vorrang vor VOCIX_MODEL_DIR.
+        changes = {name: value for name, value in (
+            ("whisper_model", model), ("whisper_acceleration", acceleration), ("whisper_model_dir", model_dir),
+        ) if value is not None}
+        target_model = model or self._config.whisper_model
+        target_accel = acceleration or self._config.whisper_acceleration
+        if not self._stt_reload_lock.acquire(blocking=False):
+            self._overlay.show_temporary(t("overlay.model_reload_busy"), "error")
+            return
+        self._pending_whisper = changes
 
         def _worker():
-            if not self._stt_reload_lock.acquire(blocking=False):
-                self._overlay.show_temporary(t("overlay.model_reload_busy"), "error")
-                return
             try:
                 self._overlay.show(t("overlay.loading_model_named", name=target_model), "processing")
                 try:
@@ -312,6 +318,7 @@ class VocixApp:
                     "done",
                 )
             finally:
+                self._pending_whisper = {}
                 self._stt_reload_lock.release()
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -378,6 +385,7 @@ class VocixApp:
         except RuntimeError as e:
             logger.error("Recording failed: %s", e)
             self._overlay.show_temporary(str(e), "error")
+            self._ignore_held_key = True  # erst beim nächsten Druck wieder versuchen
 
     def _on_record_stop(self, limit_reached: bool = False) -> None:
         if not self._recorder.is_recording:
@@ -442,7 +450,10 @@ class VocixApp:
 
         # Snippet-Expansion (z.B. /sig → Signatur). Läuft nach dem Modus-
         # Prozessor, sodass Claude den Platzhalter unangetastet lässt.
-        processed_text = self._snippets.expand(processed_text)
+        try:
+            processed_text = self._snippets.expand(processed_text)
+        except Exception:
+            logger.exception("Expanding snippets failed, using the text as it is")
 
         logger.info("   Result (%s): \"%s\"", processor.name,
                     processed_text[:100] + ("..." if len(processed_text) > 100 else ""))
@@ -535,7 +546,9 @@ class VocixApp:
     # Felder, die nur beim Programmstart konsumiert werden (Log-Handler werden
     # einmalig angehängt) — Änderungen daran greifen erst nach einem Neustart.
     _RESTART_REQUIRED_FIELDS = ("log_level", "log_file")
+    # Schreibt nur _reload_stt, und zwar erst, wenn das Modell geladen ist.
     _WHISPER_FIELDS = ("whisper_model", "whisper_acceleration", "whisper_model_dir")
+    _pending_whisper: dict = {}  # was gerade geladen wird
 
     def apply_settings(self, new_config) -> bool:
         """Übernimmt einen neuen Config-Stand: Hotkeys neu binden,
@@ -557,11 +570,6 @@ class VocixApp:
         if any(getattr(old, f) != getattr(new_config, f) for f in HOTKEY_FIELDS):
             self._rebind_hotkeys(new_config)
 
-        # Das Whisper-Modell übernimmt erst _reload_stt, wenn es geladen ist.
-        whisper_target = [getattr(new_config, f) for f in self._WHISPER_FIELDS]
-        whisper_active = {f: getattr(old, f) for f in self._WHISPER_FIELDS}
-        requested, new_config = new_config, replace(new_config, **whisper_active)
-
         with update_state() as s:
             for field_name in self._STATE_PERSISTED_FIELDS:
                 if field_name in ("anthropic_api_key", "anthropic_model", "anthropic_timeout"):
@@ -581,7 +589,7 @@ class VocixApp:
                 s["anthropic_timeout"] = new_config.anthropic_timeout
 
         # Gemeinsame Instanz in-place aktualisieren (statt Referenz ersetzen).
-        self._config.update_from(new_config)
+        self._config.update_from(new_config, skip=self._WHISPER_FIELDS)
 
         if old.language != new_config.language:
             i18n.set_language(new_config.language)
@@ -590,8 +598,8 @@ class VocixApp:
             self._tray.refresh()
 
         changed = any(
-            getattr(old, f) != getattr(requested, f)
-            for f in self._STATE_PERSISTED_FIELDS
+            getattr(old, f) != getattr(new_config, f)
+            for f in self._STATE_PERSISTED_FIELDS + self._WHISPER_FIELDS
         ) or old.llm != new_config.llm
         if changed and self._overlay is not None:
             self._overlay.show_temporary(t("settings.notice.saved"), "done")
@@ -602,8 +610,11 @@ class VocixApp:
             listener.start()
 
         # Zuletzt, damit „Lade Modell…“ nicht sofort von „Gespeichert“ verdeckt wird
-        if whisper_target != list(whisper_active.values()):
-            self._reload_stt(*whisper_target)
+        model, acceleration, model_dir = (
+            getattr(new_config, f) if getattr(new_config, f) != getattr(old, f) else None
+            for f in self._WHISPER_FIELDS)
+        if model or acceleration or model_dir:
+            self._reload_stt(model, acceleration, model_dir)
 
         return any(
             getattr(old, f) != getattr(new_config, f)
@@ -617,6 +628,10 @@ class VocixApp:
         aktuellen sauber herunter und erzwingt nach kurzer Frist os._exit —
         analog zum Update-Helper (non-daemon Threads würden sonst hängen)."""
         logger.info("Restarting VOCIX to apply restart-only settings")
+        if self._pending_whisper:
+            # Das Laden endet mit diesem Prozess, die neue Instanz übernimmt es.
+            with update_state() as state:
+                state.update(self._pending_whisper)
         single_instance.release()
         try:
             if getattr(sys, "frozen", False):

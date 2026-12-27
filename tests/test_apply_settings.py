@@ -14,6 +14,7 @@ def _make_app(config):
     app._config = config
     app._tray = MagicMock()
     app._overlay = MagicMock()
+    app._stt = MagicMock()
     app._reload_stt = MagicMock()
     app._rebind_hotkeys = MagicMock()
     return app
@@ -58,7 +59,7 @@ def test_failed_model_change_keeps_active_model(dialog_change, tmp_path):
 
     active = ("small", "cpu", str(tmp_path / "alt"))
     fields = ("whisper_model", "whisper_acceleration", "whisper_model_dir")
-    assert tuple(state[f] for f in fields) == active
+    assert {f: state[f] for f in fields if f in state} == {"whisper_model": "small"}  # unverändert
     assert tuple(getattr(app._config, f) for f in fields) == active
     assert "small" in text and "large-v3" not in text and status == "error"
     # Alles andere aus dem Dialog gilt trotzdem
@@ -157,3 +158,65 @@ def test_new_microphone_applies_to_wakeword(tmp_path, monkeypatch, running):
     app.apply_settings(replace(app._config, input_device="Mikrofon (Headset)"))
     assert json.loads((tmp_path / "state.json").read_text())["input_device"] == "Mikrofon (Headset)"
     assert [c[0] for c in app._wakeword.method_calls] == (["stop", "start"] if running else [])
+
+
+@pytest.fixture
+def fallback_app(tmp_path, monkeypatch):
+    """Gewünscht ist large-v3 auf einem fehlenden Laufwerk, small sprang ein."""
+    state_file = tmp_path / "state.json"
+    wanted = {"whisper_model": "large-v3", "whisper_model_dir": "X:/weg", "whisper_acceleration": "auto"}
+    state_file.write_text(json.dumps(wanted))
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+    app = _make_app(Config(language="de", whisper_model="small", whisper_acceleration="cpu",
+                           whisper_model_dir=str(tmp_path / "models")))
+    app._stt = MagicMock()
+    app._stt_reload_lock = threading.Lock()
+
+    def saved():
+        state = json.loads(state_file.read_text())
+        return {name: state[name] for name in wanted}
+    return app, saved, wanted
+
+
+def test_saving_other_settings_keeps_the_wanted_model(fallback_app):
+    app, saved, wanted = fallback_app
+    app.apply_settings(replace(app._config, overlay_display_seconds=3.0))
+    assert saved() == wanted
+    app._reload_stt.assert_not_called()
+
+
+def test_changing_acceleration_keeps_the_wanted_model(fallback_app):
+    app, saved, wanted = fallback_app
+    del app._reload_stt
+    with patch("vocix.main.WhisperSTT", return_value=MagicMock(device="cpu")):
+        app._set_whisper_acceleration("gpu")
+        with app._stt_reload_lock:
+            pass
+    assert saved() == {**wanted, "whisper_acceleration": "gpu"}
+
+
+def test_model_choice_survives_the_offered_restart(tmp_path, monkeypatch):
+    """Neues Modell und neues Log-Level zusammen: Der Neustart bricht das Laden ab."""
+    state_file = tmp_path / "state.json"
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+    app = _make_app(Config(language="de", whisper_model="small", log_level="INFO"))
+    del app._reload_stt
+    app._stt_reload_lock = threading.Lock()
+    app._quit = MagicMock()
+    loading, seen = threading.Event(), []
+    monkeypatch.setattr("vocix.main.single_instance", MagicMock())
+    monkeypatch.setattr("vocix.main.threading.Timer", MagicMock())
+    monkeypatch.setattr("vocix.main.subprocess.Popen",
+                        lambda *a, **k: seen.append(json.loads(state_file.read_text())["whisper_model"]))
+
+    def load(_config):
+        loading.wait(3)
+        return MagicMock(device="cpu")
+
+    with patch("vocix.main.WhisperSTT", side_effect=load):
+        assert app.apply_settings(replace(app._config, whisper_model="medium", log_level="DEBUG"))
+        app.restart()
+        loading.set()
+        with app._stt_reload_lock:
+            pass
+    assert seen == ["medium"]

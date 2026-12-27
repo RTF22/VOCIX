@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from vocix.config import Config
+from vocix.config import DEFAULT_MODEL_DIR, Config
 from vocix.i18n import t
 from vocix.ui.settings import SettingsDialog
 
@@ -249,6 +249,51 @@ def test_dialog_stays_usable_during_provider_test(root, slow_ping):
     _wait_for(root, lambda: "keine Antwort" in dlg._llm_status_vars["anthropic"].get())
     assert button.instate(["!disabled"])
     dlg.destroy()
+
+
+def test_saving_waits_for_the_provider_test(root, slow_ping):
+    """Sonst schlösse der Dialog, bevor das Ergebnis da ist."""
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=lambda c: None)
+    dlg._on_llm_test("anthropic")
+    assert dlg._save_btn.instate(["disabled"])
+    slow_ping.set()
+    _wait_for(root, lambda: dlg._save_btn.instate(["!disabled"]))
+
+    slow_ping.clear()
+    dlg._on_llm_test("anthropic")
+    dlg._on_external_language_change("en")
+    slow_ping.set()
+    _wait_for(root, lambda: dlg._llm_test_buttons["anthropic"].instate(["!disabled"]))
+    root.update()
+    assert dlg._save_btn.instate(["disabled"])  # Sprachwechsel sperrt weiterhin
+    dlg.destroy()
+
+
+def test_only_changed_fields_are_applied(root):
+    """Was sich im Tray ändert, während der Dialog offen ist, bleibt gültig."""
+    received = []
+    live = Config(language="de", whisper_model="small", overlay_display_seconds=1.5)
+    dlg = SettingsDialog(root, config=live, on_apply=received.append)
+    live.whisper_model = "medium"
+    live.translate_to_english = True
+    dlg._var_overlay.set(3.0)
+    saved = _save(dlg, received)
+    assert (saved.whisper_model, saved.translate_to_english, saved.overlay_display_seconds) == ("medium", True, 3.0)
+
+
+def test_empty_model_folder_means_the_default_folder(root):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de", whisper_model_dir="X:/weg"), on_apply=received.append)
+    dlg._var_model_dir.set("  ")
+    assert _save(dlg, received).whisper_model_dir == str(DEFAULT_MODEL_DIR)
+
+
+def test_default_mode_is_kept_without_validated_provider(root):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de", default_mode="business"), on_apply=received.append)
+    assert dlg._mode_combo["values"] == ("clean",)  # neu wählen lässt er sich nicht
+    dlg._var_overlay.set(3.0)
+    assert _save(dlg, received).default_mode == "business"
 
 
 def test_dialog_can_be_closed_during_provider_test(root, slow_ping, monkeypatch):

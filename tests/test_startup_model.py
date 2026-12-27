@@ -78,6 +78,8 @@ def test_uses_default_folder_when_configured_one_is_gone(start, tmp_path, monkey
     app = start(disk={default: ["large-v3"]})
 
     assert (app._config.whisper_model, app._config.whisper_model_dir) == ("large-v3", str(default))
+    # Das Modell ist ja da, es fehlt der Ordner
+    assert "Modellordner" in app._startup_notice and "large-v3" not in app._startup_notice
 
 
 def _caused_by(error: Exception, cause: Exception) -> Exception:

@@ -89,6 +89,7 @@
   "overlay.model_load_failed": "Model switch failed",
   "overlay.model_load_failed_active": "Model switch failed — '{active}' stays active",
   "overlay.model_fallback": "Model “{wanted}” unavailable — using “{active}”",
+  "overlay.model_dir_fallback": "Model folder unavailable — using the default folder",
   "overlay.model_reload_busy": "Model switch already in progress",
   "overlay.gpu_unavailable": "GPU unavailable — using CPU",
   "overlay.hotkey_replaced": "{field}: “{value}” is invalid — using “{replacement}”",

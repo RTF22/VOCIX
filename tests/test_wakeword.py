@@ -108,7 +108,7 @@ def test_listens_on_the_selected_microphone(monkeypatch):
 
     def open_input(device, **options):
         opened.append((device, options["samplerate"]))
-        return stream
+        return stream, True
 
     monkeypatch.setattr(wakeword, "AVAILABLE", True)
     monkeypatch.setitem(sys.modules, "openwakeword", MagicMock())
@@ -116,6 +116,7 @@ def test_listens_on_the_selected_microphone(monkeypatch):
         Model=lambda **_k: SimpleNamespace(predict=lambda chunk: {"x": 0.9})))
     monkeypatch.setattr("vocix.audio.devices.open_input", open_input)
     monkeypatch.setattr("vocix.audio.devices.close_input", closed.append)
+    monkeypatch.setattr("vocix.audio.devices.needs_reload", lambda: False)
     heard = threading.Event()
     listener = wakeword.WakeWordListener(on_detect=heard.set, input_device=lambda: "Mikrofon (Headset)")
     listener.start()
@@ -123,3 +124,61 @@ def test_listens_on_the_selected_microphone(monkeypatch):
     listener.stop()
     assert opened == [("Mikrofon (Headset)", 16000)]
     assert closed == [stream]
+
+
+@pytest.fixture
+def listening(monkeypatch):
+    """Listener mit nachgebildetem Modell und Mikrofon."""
+    env = SimpleNamespace(opened=0, closed=0, devices_changed=False, load=lambda: None)
+
+    def open_input(device, **options):
+        env.opened += 1
+        env.devices_changed = False
+        return SimpleNamespace(read=lambda n: (time.sleep(0.001), (np.zeros((n, 1), np.int16), False))[1]), True
+
+    def close_input(_stream):
+        env.closed += 1
+
+    def model(**_kwargs):
+        env.load()
+        return SimpleNamespace(predict=lambda chunk: {})
+
+    monkeypatch.setattr(wakeword, "AVAILABLE", True)
+    monkeypatch.setitem(sys.modules, "openwakeword", MagicMock())
+    monkeypatch.setitem(sys.modules, "openwakeword.model", SimpleNamespace(Model=model))
+    monkeypatch.setattr("vocix.audio.devices.open_input", open_input)
+    monkeypatch.setattr("vocix.audio.devices.close_input", close_input)
+    monkeypatch.setattr("vocix.audio.devices.needs_reload", lambda: env.devices_changed)
+    env.listener = wakeword.WakeWordListener(on_detect=lambda: None)
+    yield env
+    env.listener.stop()
+
+
+def _wait_for(condition):
+    deadline = time.monotonic() + 3
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert condition()
+
+
+def test_microphone_is_reopened_after_a_device_change(listening):
+    """Der offene Stream hindert PortAudio sonst daran, neue Geräte zu sehen."""
+    listening.listener.start()
+    _wait_for(lambda: listening.opened == 1)
+    listening.devices_changed = True
+    _wait_for(lambda: listening.opened == 2)
+    assert listening.closed == 1 and listening.listener.is_running
+
+
+def test_restart_does_not_leave_a_second_listener(listening, monkeypatch):
+    monkeypatch.setattr(wakeword, "STOP_TIMEOUT", 0.05)
+    loaded = threading.Event()
+    listening.load = lambda: loaded.wait(3)
+    listening.listener.start()
+    listening.listener.stop()  # lädt noch, endet also nicht rechtzeitig
+    listening.listener.start()
+    loaded.set()
+    _wait_for(lambda: listening.opened == 1)
+    time.sleep(0.1)
+    assert listening.opened == 1
+    assert [t.name for t in threading.enumerate()].count("WakeWordListener") == 1

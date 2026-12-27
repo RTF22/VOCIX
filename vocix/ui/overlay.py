@@ -47,9 +47,17 @@ class StatusOverlay:
         self._thread.start()
         self._ready.wait(timeout=5)
 
-    def set_level_source(self, source: Callable[[], float]) -> None:
-        """Quelle für den VU-Meter — wird gepollt, solange status='recording'."""
+    _is_recording: Callable[[], bool] | None = None
+    _recording_display: tuple[str, str | None] | None = None  # Text und Badge
+
+    def set_level_source(self, source: Callable[[], float],
+                         is_recording: Callable[[], bool] | None = None) -> None:
+        """Quelle für den VU-Meter — wird gepollt, solange status='recording'.
+
+        `is_recording` sagt, ob die Aufnahme noch läuft. Dann kehrt ihre Anzeige
+        zurück, wenn eine Meldung ausläuft, die sie verdeckt hat."""
         self._level_source = source
+        self._is_recording = is_recording
 
     def _run(self) -> None:
         self._root = tk.Tk()
@@ -112,6 +120,8 @@ class StatusOverlay:
         color = self._STATUS_COLORS.get(status, "#2c3e50")
         display = f"{text}   {badge}" if badge else text
         is_recording = status == "recording"
+        if is_recording:
+            self._recording_display = (text, badge)
 
         def _update():
             if self._label and self._root:
@@ -175,7 +185,12 @@ class StatusOverlay:
             message_id = self._message_id
 
             def _hide_if_current():
-                if self._message_id == message_id:
+                if self._message_id != message_id:
+                    return
+                if self._recording_display and self._is_recording is not None and self._is_recording():
+                    text, badge = self._recording_display
+                    self.show(text, "recording", badge=badge)
+                else:
                     self.hide()
 
             if self._root:

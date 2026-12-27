@@ -24,6 +24,7 @@ class FakeAudioSystem:
         self.opened: list[str] = []
         self.initialized = 0
         self.streams_running = 0
+        self.ready = self.broken = False
         self._initialize()
 
     # Windows
@@ -33,8 +34,14 @@ class FakeAudioSystem:
     # PortAudio
     def _terminate(self):
         assert self.streams_running == 0, "beendet einen laufenden Stream"
+        if not self.ready:
+            raise self.PortAudioError("PortAudio not initialized")
+        self.ready = False
 
     def _initialize(self):
+        if self.broken:
+            raise self.PortAudioError("Error initializing PortAudio")
+        self.ready = True
         self.initialized += 1
         self.known = list(self.plugged)
 
@@ -179,14 +186,33 @@ def test_no_microphone_is_reported(audio):
 
 def test_running_stream_survives_a_device_change(audio):
     """Das Wake-Word hört dauerhaft mit, ein Neustart von PortAudio risse es ab."""
-    listening = devices.open_input("", samplerate=SAMPLE_RATE)
+    listening, _found = devices.open_input("", samplerate=SAMPLE_RATE)
+    assert not devices.needs_reload()
     audio.plugged.append("Mikrofon (Kamera)")
-    rec = AudioRecorder(Config())
-    _record(rec, audio, (1, 0.1))
+    rec = AudioRecorder(Config(input_device="Mikrofon (Kamera)"))
+    rec.start()
+    assert not devices.needs_reload()  # erst nach der Aufnahme
+    assert rec.uses_replacement        # PortAudio kennt die Kamera noch nicht
+    _speak(audio, 1, 0.1)
+    rec.stop()
     assert audio.initialized == 1
+
+    assert devices.needs_reload()  # jetzt soll das Wake-Word Platz machen
     devices.close_input(listening)
     _record(rec, audio, (1, 0.1))
     assert audio.initialized == 2
+    assert audio.opened[-1] == "Mikrofon (Kamera)" and not rec.uses_replacement
+
+
+def test_recovers_when_the_audio_service_was_down(audio):
+    audio.broken = True
+    audio.plugged.append("Mikrofon (Kamera)")
+    rec = AudioRecorder(Config())
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            rec.start()
+    audio.broken = False
+    assert _record(rec, audio, (1, 0.1)) is not None
 
 
 def test_selected_microphone_is_used(audio):

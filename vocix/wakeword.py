@@ -37,6 +37,8 @@ SAMPLE_RATE = 16000
 CHUNK_SAMPLES = 1280  # 80 ms bei 16 kHz
 DEFAULT_MODEL = "hey_jarvis_v0.1"
 DEFAULT_THRESHOLD = 0.5
+STOP_TIMEOUT = 2.0
+DEVICE_CHECK_CHUNKS = 12  # etwa jede Sekunde
 DEFAULT_COOLDOWN = 3.0  # Sekunden nach einer Erkennung, bevor erneut gefeuert wird
 
 
@@ -67,9 +69,12 @@ class WakeWordListener:
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return
+            # Eigenes Event je Start: Ein alter Thread, der beim Laden festhing,
+            # liefe sonst nach dem Neustart weiter.
+            self._running = threading.Event()
             self._running.set()
             self._thread = threading.Thread(
-                target=self._run, name="WakeWordListener", daemon=True
+                target=self._run, args=(self._running,), name="WakeWordListener", daemon=True
             )
             self._thread.start()
             logger.info("Wake-word listener started (model: %s)", self._model_name)
@@ -80,22 +85,21 @@ class WakeWordListener:
             thread = self._thread
             self._thread = None
         if thread is not None:
-            thread.join(timeout=2.0)
+            thread.join(timeout=STOP_TIMEOUT)
             logger.info("Wake-word listener stopped")
 
     @property
     def is_running(self) -> bool:
         return self._running.is_set()
 
-    def _run(self) -> None:
+    def _run(self, running: threading.Event) -> None:
         # Lazy-Imports erst hier, damit Ladezeit & Fehler nur den Listener
         # treffen und nicht die App-Initialisierung.
         try:
             from openwakeword.model import Model
-            from vocix.audio import devices
         except Exception as e:
             logger.error("Wake-word dependencies missing: %s", e)
-            self._running.clear()
+            running.clear()
             return
 
         try:
@@ -103,35 +107,49 @@ class WakeWordListener:
         except Exception as e:
             logger.error("Failed to load wake-word model %r: %s",
                          self._model_name, e)
-            self._running.clear()
+            running.clear()
             return
 
         try:
-            stream = devices.open_input(
-                self._input_device(),
-                samplerate=SAMPLE_RATE,
-                channels=1,
-                dtype="int16",
-                blocksize=CHUNK_SAMPLES,
-            )
-            try:
-                while self._running.is_set():
-                    audio, _overflow = stream.read(CHUNK_SAMPLES)
-                    if not self._running.is_set():
-                        break
-                    chunk = np.asarray(audio, dtype=np.int16).flatten()
-                    try:
-                        scores = model.predict(chunk)
-                    except Exception as e:
-                        logger.warning("Wake-word predict() failed: %s", e)
-                        continue
-                    self._handle_scores(scores)
-            finally:
-                devices.close_input(stream)
+            while running.is_set():
+                self._listen(model, running)
         except Exception as e:
             logger.error("Wake-word stream error: %s", e, exc_info=True)
         finally:
-            self._running.clear()
+            running.clear()
+
+    def _listen(self, model, running: threading.Event) -> None:
+        """Hört zu, bis der Listener stoppt oder sich die Geräteliste ändert."""
+        from vocix.audio import devices
+
+        stream, _found = devices.open_input(
+            self._input_device(),
+            samplerate=SAMPLE_RATE,
+            channels=1,
+            dtype="int16",
+            blocksize=CHUNK_SAMPLES,
+        )
+        chunks = 0
+        try:
+            while running.is_set():
+                try:
+                    audio, _overflow = stream.read(CHUNK_SAMPLES)
+                except Exception:
+                    if devices.needs_reload():
+                        return  # Mikrofon abgesteckt
+                    raise
+                if not running.is_set():
+                    return
+                chunk = np.asarray(audio, dtype=np.int16).flatten()
+                try:
+                    self._handle_scores(model.predict(chunk))
+                except Exception as e:
+                    logger.warning("Wake-word predict() failed: %s", e)
+                chunks += 1
+                if chunks % DEVICE_CHECK_CHUNKS == 0 and devices.needs_reload():
+                    return
+        finally:
+            devices.close_input(stream)
 
     def _handle_scores(self, scores: dict[str, float]) -> None:
         if not scores:

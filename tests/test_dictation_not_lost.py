@@ -83,3 +83,11 @@ def test_history_failure_does_not_prevent_inserting(app):
 
     app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
     assert app._overlay.show_temporary.call_args.args[1] == "done"
+
+
+def test_broken_snippet_file_does_not_lose_the_text(app):
+    app._snippets.expand.side_effect = UnicodeDecodeError("utf-8", b"\xfc", 0, 1, "invalid start byte")
+
+    app._process_pipeline("clean")
+
+    app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")

@@ -67,17 +67,16 @@ class AudioRecorder:
             self._buffer.clear()
             self._frames = 0
             self._current_level = 0.0
-            name = self._config.input_device
             try:
-                self._stream = devices.open_input(
-                    name,
+                self._stream, found = devices.open_input(
+                    self._config.input_device,
                     samplerate=SAMPLE_RATE,
                     channels=self._config.channels,
                     dtype="float32",
                     callback=self._audio_callback,
                 )
                 self._recording = True
-                self.uses_replacement = bool(name) and not devices.is_connected(name)
+                self.uses_replacement = not found
                 logger.info("Recording started")
             except sd.PortAudioError as e:
                 logger.error("Microphone unavailable: %s", e)

@@ -72,6 +72,11 @@ def test_input_language_survives_restart(isolated_state, tmp_path, monkeypatch):
     isolated_state.write_text(json.dumps({"language": "fr", "whisper_language_override": ""}))
     cfg = config_module.Config.load(env_file=tmp_path / "keine.env")
     assert (cfg.language, cfg.whisper_language) == ("de", "fr")
+    # Dauerhaft übernommen: Ein Sprachwechsel im Tray darf sie nicht löschen
+    saved = json.loads(isolated_state.read_text())
+    isolated_state.write_text(json.dumps({**saved, "language": "en"}))
+    cfg = config_module.Config.load(env_file=tmp_path / "keine.env")
+    assert (cfg.language, cfg.whisper_language) == ("en", "fr")
 
 
 def test_save_and_load_translate_flag(isolated_state):

@@ -68,7 +68,7 @@ def test_reload_success_persists_state_and_swaps_stt(monkeypatch, tmp_path):
 
     assert app._stt is new_stt
     assert app._config.whisper_model == "medium"
-    assert fake_state == {"whisper_model": "medium", "whisper_acceleration": "auto"}
+    assert fake_state == {"whisper_model": "medium"}
     tray.refresh.assert_called_once_with()
     # Erfolgs-Toast: zwei Calls (initial "loading…" via show, dann "loaded" via show_temporary)
     overlay.show.assert_called_once()

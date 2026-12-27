@@ -161,3 +161,18 @@ def test_record_key_is_bound(app, clock, monkeypatch):
     bound["up"](None)
     _wait_until_idle(app)
     app._injector.inject.assert_called_once()
+
+
+def test_held_key_does_not_retry_a_failed_microphone(app, clock):
+    """Jeder Versuch liest die Geräteliste neu ein, das kostet Zeit."""
+    def fail():
+        app._recorder.started += 1
+        raise RuntimeError("Mikrofon nicht verfügbar")
+
+    app._recorder.start = fail
+    app._on_record_key_down()
+    _hold(app, clock, 2)
+    assert app._recorder.started == 1
+    app._on_record_key_up()
+    app._on_record_key_down()
+    assert app._recorder.started == 2

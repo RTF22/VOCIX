@@ -71,3 +71,19 @@ def test_every_message_fits_on_the_screen(language):
     assert measured.wait(10)
     overlay.destroy()
     assert too_wide == {}
+
+
+def test_recording_display_returns_after_a_message(overlay):
+    """Moduswechsel bei gehaltener Taste: Die Aufnahme läuft weiter."""
+    recording = [True]
+    overlay.set_level_source(None, is_recording=lambda: recording[0])
+    overlay.show("Aufnahme…", "recording", badge="→ EN")
+    overlay.show_temporary("Modus: Business")
+    overlay.timers.pop()[1]()
+    assert overlay._label.configure.call_args.kwargs["text"] == "Aufnahme…   → EN"
+    overlay._root.withdraw.assert_not_called()
+
+    recording[0] = False
+    overlay.show_temporary("Eingefügt")
+    overlay.timers.pop()[1]()
+    overlay._root.withdraw.assert_called_once()

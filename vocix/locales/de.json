@@ -89,6 +89,7 @@
   "overlay.model_load_failed": "Modellwechsel fehlgeschlagen",
   "overlay.model_load_failed_active": "Modellwechsel fehlgeschlagen — '{active}' bleibt aktiv",
   "overlay.model_fallback": "Modell „{wanted}“ nicht verfügbar — nutze „{active}“",
+  "overlay.model_dir_fallback": "Modellordner nicht erreichbar — nutze den Standardordner",
   "overlay.model_reload_busy": "Modellwechsel läuft bereits",
   "overlay.gpu_unavailable": "GPU nicht verfügbar — nutze CPU",
   "overlay.hotkey_replaced": "{field}: „{value}“ ist ungültig — nutze „{replacement}“",

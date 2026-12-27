@@ -56,15 +56,18 @@ def names() -> tuple[str, ...]:
     return _windows_state()[0]
 
 
-def is_connected(name: str) -> bool:
-    return name in names()
+def needs_reload() -> bool:
+    """Hat sich die Geräteliste geändert und hält nur der Stream des Aufrufers
+    PortAudio davon ab, sie neu einzulesen? Dann sollte er neu öffnen."""
+    return _open_streams == 1 and _windows_state() != _known
 
 
-def open_input(name: str, **options) -> sd.InputStream:
+def open_input(name: str, **options) -> tuple[sd.InputStream, bool]:
     """Startet einen Eingabestream auf dem Mikrofon `name`.
 
     Ohne Namen oder bei fehlendem Gerät dient das Standardmikrofon von Windows.
-    Wirft `sd.PortAudioError`, wenn sich keines öffnen lässt.
+    Der zweite Wert sagt, ob es das verlangte Mikrofon ist. Wirft
+    `sd.PortAudioError`, wenn sich keines öffnen lässt.
     """
     global _open_streams
     with _lock:
@@ -72,14 +75,14 @@ def open_input(name: str, **options) -> sd.InputStream:
         if state != _known:
             _reload(state)
         try:
-            stream = _start(name, options)
+            result = _start(name, options)
         except sd.PortAudioError as e:
             logger.warning("Opening the microphone failed, reading the device list again: %s", e)
             if not _reload(state):
                 raise
-            stream = _start(name, options)
+            result = _start(name, options)
         _open_streams += 1
-        return stream
+        return result
 
 
 def close_input(stream: sd.InputStream) -> None:
@@ -88,18 +91,21 @@ def close_input(stream: sd.InputStream) -> None:
         _open_streams -= 1
         try:
             stream.stop()
+        except sd.PortAudioError as e:
+            logger.warning("Stopping the stream failed: %s", e)  # etwa abgesteckt
         finally:
             stream.close()
 
 
-def _start(name: str, options: dict) -> sd.InputStream:
-    stream = sd.InputStream(device=_find(name), **options)
+def _start(name: str, options: dict) -> tuple[sd.InputStream, bool]:
+    index = _find(name)
+    stream = sd.InputStream(device=index, **options)
     try:
         stream.start()
     except Exception:
         stream.close()
         raise
-    return stream
+    return stream, not name or index is not None
 
 
 def _find(name: str) -> int | None:
@@ -121,7 +127,11 @@ def _reload(state) -> bool:
     if _open_streams:
         return False
     logger.info("Audio devices changed: %s", ", ".join(state[0]) or "no microphone")
-    sd._terminate()
+    _known = None  # Schlägt es fehl, versucht es die nächste Aufnahme erneut
+    try:
+        sd._terminate()
+    except sd.PortAudioError:
+        pass  # schon beendet, weil der letzte Versuch scheiterte
     sd._initialize()
     _known = state
     return True

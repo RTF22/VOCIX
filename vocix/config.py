@@ -85,6 +85,21 @@ def _migrate_retired_models(state: dict) -> bool:
     return changed
 
 
+def _migrate_input_language(state: dict) -> bool:
+    """Übernimmt Eingabesprachen wie „fr“, die der Dialog bis 1.5.2 in
+    `language` schrieb. Gibt True zurück, wenn etwas geändert wurde."""
+    language = state.get("language")
+    if language in ("de", "en") or language not in INPUT_LANGUAGES:
+        return False
+    del state["language"]
+    state["whisper_language_override"] = state.get("whisper_language_override") or language
+    return True
+
+
+def _migrate(state: dict) -> bool:
+    return any([_migrate_retired_models(state), _migrate_input_language(state)])
+
+
 def _positive_number(value: object, default: float) -> float:
     """`value` als Zahl größer 0, sonst `default`."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
@@ -258,8 +273,8 @@ class Config:
                 f"Default ist 'pause'."
             )
 
-    def update_from(self, other: "Config") -> None:
-        """Übernimmt alle Felder von `other` in-place in diese Instanz.
+    def update_from(self, other: "Config", *, skip: tuple[str, ...] = ()) -> None:
+        """Übernimmt alle Felder von `other` außer `skip` in-place in diese Instanz.
 
         Kritisch für Live-Settings: `_recorder`, `_injector`, `_overlay`, die
         Prozessoren und `_stt` halten je eine Referenz auf *diese* Config-
@@ -269,6 +284,8 @@ class Config:
         per-Call gelesenen Feldern sofort. `__post_init__` prüft den Hotkey erneut.
         """
         for fld in dataclass_fields(self):
+            if fld.name in skip:
+                continue
             setattr(self, fld.name, getattr(other, fld.name))
         self.__post_init__()
 
@@ -285,9 +302,9 @@ class Config:
         if path.exists():
             load_dotenv(path)
         state = load_state()
-        if _migrate_retired_models(state):
+        if _migrate(state):
             with update_state() as stored_state:
-                _migrate_retired_models(stored_state)
+                _migrate(stored_state)
         # Hotkeys vor dem Konstruktor auflösen: ungültige Werte werden ersetzt,
         # statt in __post_init__ (PTT-Kombination) den Start abzubrechen.
         hotkeys, replaced = resolve_hotkeys(state)
@@ -350,9 +367,6 @@ class Config:
         # Whisper-Sprach-Override (leerer String = an `language` koppeln)
         if isinstance(state.get("whisper_language_override"), str):
             config.whisper_language_override = state["whisper_language_override"]
-        # Bis 1.5.2 speicherte der Dialog Eingabesprachen wie „fr“ in `language`
-        if stored in INPUT_LANGUAGES and stored not in ("de", "en") and not config.whisper_language_override:
-            config.whisper_language_override = stored
 
         # LLM-Provider-Block (rohes Dict; Resolution erfolgt lazy in llm_resolve)
         if isinstance(state.get("llm"), dict):

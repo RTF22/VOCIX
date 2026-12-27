@@ -13,11 +13,11 @@ import math
 import queue
 import threading
 import tkinter as tk
-from dataclasses import replace
+from dataclasses import fields, replace
 from tkinter import ttk
 from typing import Callable
 
-from vocix.config import INPUT_LANGUAGES, Config
+from vocix.config import DEFAULT_MODEL_DIR, INPUT_LANGUAGES, Config
 from vocix import i18n
 from vocix.audio import devices
 from vocix.hotkeys import HOTKEY_FIELDS, PTT_FIELD, HotkeyBindError, check_hotkey, hotkey_id
@@ -95,7 +95,11 @@ class SettingsDialog:
         self._original = config
         # llm mitkopieren — sonst ändert der Draft das Dict der laufenden Config,
         # auch wenn das Speichern scheitert.
+        self._config = config
+        self._opened = replace(config, llm=copy.deepcopy(config.llm))  # Stand beim Öffnen
         self._draft = replace(config, llm=copy.deepcopy(config.llm))
+        self._running_tests: set[str] = set()
+        self._language_changed = False
         self._on_apply_cb = on_apply
         self._on_restart_cb = on_restart
 
@@ -323,9 +327,6 @@ class SettingsDialog:
     def _update_mode_combo_values(self) -> None:
         valid = self._any_llm_validated()
         self._mode_combo["values"] = ("clean", "business", "rage", "latex") if valid else ("clean",)
-        if not valid and self._var_default_mode.get() != "clean":
-            self._var_default_mode.set("clean")
-            self._draft.default_mode = "clean"
 
     def _key_validated(self) -> bool:
         from vocix.config import load_state
@@ -620,7 +621,7 @@ class SettingsDialog:
         for attr, var in self._hotkey_vars.items():
             setattr(d, attr, var.get().strip())
 
-        d.whisper_model_dir = self._var_model_dir.get()
+        d.whisper_model_dir = self._var_model_dir.get().strip() or str(DEFAULT_MODEL_DIR)
         d.log_file = self._var_log_file.get()
         d.log_level = self._var_log_level.get()
         d.rdp_mode = bool(self._var_rdp.get())
@@ -644,7 +645,7 @@ class SettingsDialog:
             return
         self._persist_llm_draft()
         try:
-            restart_needed = bool(self._on_apply_cb(replace(self._draft)))
+            restart_needed = bool(self._on_apply_cb(self._result()))
         except HotkeyBindError as e:
             self._error_var.set(t("settings.error.hotkey_bind_failed", detail=str(e)))
             return
@@ -660,6 +661,21 @@ class SettingsDialog:
                 self._on_restart_cb()
             return
         self.destroy()
+
+    def _result(self) -> Config:
+        """Aktuelle Config mit den Feldern, die im Dialog geändert wurden.
+
+        Der Rest kommt nicht aus dem Dialog: Das Tray oder ein fertig geladenes
+        Modell können ihn inzwischen geändert haben."""
+        changes = {
+            f.name: getattr(self._draft, f.name) for f in fields(Config)
+            if f.init and getattr(self._draft, f.name) != getattr(self._opened, f.name)
+        }
+        return replace(self._config, **changes)
+
+    def _update_save_button(self) -> None:
+        locked = self._language_changed or bool(self._running_tests)
+        self._save_btn.state(["disabled" if locked else "!disabled"])
 
     def _on_cancel(self) -> None:
         self.destroy()
@@ -866,6 +882,8 @@ class SettingsDialog:
             return
         status_var.set(t("provider.test.in_progress"))
         self._llm_test_buttons[slot_id].state(["disabled"])
+        self._running_tests.add(slot_id)
+        self._update_save_button()
         # Der Thread kennt nur die Werte und die Queue: Tk-Objekte dürfen
         # außerhalb des Tk-Threads weder benutzt noch freigegeben werden.
         answer: queue.SimpleQueue = queue.SimpleQueue()
@@ -882,6 +900,8 @@ class SettingsDialog:
             self._win.after(50, self._await_llm_test, slot_id, values, answer)
             return
         self._llm_test_buttons[slot_id].state(["!disabled"])
+        self._running_tests.discard(slot_id)
+        self._update_save_button()
         status_var = self._llm_status_vars[slot_id]
 
         # Ergebnis nur in den Draft schreiben — NICHT nach state.json. Erst
@@ -926,7 +946,8 @@ class SettingsDialog:
         def _apply():
             try:
                 self._error_var.set(t("settings.notice.language_changed"))
-                self._save_btn.state(["disabled"])
+                self._language_changed = True
+                self._update_save_button()
             except tk.TclError:
                 pass
 
