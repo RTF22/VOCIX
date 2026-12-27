@@ -33,7 +33,9 @@ from vocix.processing.clean import CleanProcessor
 from vocix.processing.latex import LatexProcessor
 from vocix.processing.providers import ModelNotFoundError
 from vocix.processing.rage import RageProcessor
-from vocix.stt.whisper_stt import WhisperSTT, cuda_available, load_stt
+from vocix.stt.whisper_stt import (
+    WhisperSTT, cuda_available, load_any_local_stt, load_failure_reason, load_stt,
+)
 from vocix.ui import native_dialog
 from vocix.ui.overlay import StatusOverlay
 from vocix.ui.tray import TrayApp
@@ -119,23 +121,8 @@ class VocixApp:
 
         self._recorder = AudioRecorder(self._config)
         self._overlay.set_level_source(lambda: self._recorder.current_level)
-        # load_stt fällt bei float16-/CUDA-Fehlern auf dem GPU-Pfad (egal ob
-        # "gpu" erzwungen oder "auto"+CUDA gesehen) einmalig auf CPU/int8 zurück.
-        # Eine Exception bedeutet: auch CPU scheitert → echte pre-AVX-CPU.
-        try:
-            self._stt, fell_back_to_cpu = load_stt(self._config)
-        except Exception as e:
-            logger.critical("Failed to load Whisper model on CPU: %s", e, exc_info=True)
-            native_dialog.show_error(
-                t("error.cpu_unsupported_title"),
-                t("error.cpu_unsupported_body", details=str(e)[:200]),
-            )
-            sys.exit(1)
-        if fell_back_to_cpu:
-            logger.warning("GPU path unavailable — switched permanently to CPU")
-            with update_state() as state:
-                state["whisper_acceleration"] = "cpu"
-            self._overlay.show_temporary(t("overlay.gpu_unavailable"), "error")
+        self._startup_notice: str | None = None
+        self._load_initial_stt()
         self._stt_reload_lock = threading.Lock()
         self._injector = TextInjector(self._config)
         self._history = History()
@@ -182,11 +169,46 @@ class VocixApp:
             on_open_settings=self.open_settings,
         )
 
-        self._overlay.show_temporary(t("overlay.ready"), "done")
+        if self._startup_notice:
+            self._overlay.show_temporary(self._startup_notice, "error", seconds=self._LONG_NOTICE_SECONDS)
+        else:
+            self._overlay.show_temporary(t("overlay.ready"), "done")
         self._maybe_show_llm_migration_hint()
         self._report_replaced_hotkeys()
         logger.info("VOCIX ready — mode: %s | language: %s",
                     self._current_mode, self._config.language)
+
+    def _load_initial_stt(self) -> None:
+        """Lädt das eingestellte Modell, notfalls ein anderes von der Platte.
+
+        Klappt beides nicht, nennt ein Dialog die Ursache und VOCIX endet. Das
+        Ausweichmodell gilt nur für diesen Lauf: In state.json bleibt der Wunsch
+        des Nutzers stehen, damit er beim nächsten Start wieder versucht wird.
+        """
+        config = self._config
+        wanted, folder = config.whisper_model, config.whisper_model_dir
+        try:
+            self._stt, fell_back_to_cpu = load_stt(config)
+        except Exception as e:
+            reason = load_failure_reason(e)
+            logger.critical("Failed to load Whisper model '%s' (%s): %s", wanted, reason, e, exc_info=True)
+            fallback = load_any_local_stt(config) if reason != "cpu" else None
+            if fallback is None:
+                native_dialog.show_error(
+                    t("error.startup_title"),
+                    t(f"error.startup.{reason}", model=wanted, folder=folder,
+                      log=config.log_file, details=str(e)[:200]),
+                )
+                sys.exit(1)
+            logger.warning("Using local model '%s' from %s instead", config.whisper_model, config.whisper_model_dir)
+            self._stt = fallback
+            self._startup_notice = t("overlay.model_fallback", wanted=wanted, active=config.whisper_model)
+            return
+        if fell_back_to_cpu:
+            logger.warning("GPU path unavailable — switched permanently to CPU")
+            with update_state() as state:
+                state["whisper_acceleration"] = "cpu"
+            self._startup_notice = t("overlay.gpu_unavailable")
 
     def _wire_llm_fallback(self) -> None:
         """Verkabelt den Fallback-Hinweis der LLM-Modi. Er wird nur vorgemerkt:
@@ -235,8 +257,12 @@ class VocixApp:
             return
         self._reload_stt(acceleration=acceleration)
 
-    def _reload_stt(self, model: str | None = None, acceleration: str | None = None) -> None:
+    def _reload_stt(self, model: str | None = None, acceleration: str | None = None,
+                    model_dir: str | None = None) -> None:
         """Lädt WhisperSTT mit neuem Modell/Beschleunigung in einem Worker-Thread.
+
+        Config und state.json bekommen die neuen Werte erst nach erfolgreichem
+        Laden. Scheitert es, beschreiben beide weiter das aktive Modell.
 
         Pipeline-Aufrufe in einem parallelen Thread halten ihre eigene Referenz
         auf das alte STT-Objekt — der Tausch hier ist also race-frei. Ein zweiter
@@ -244,6 +270,11 @@ class VocixApp:
         """
         target_model = model if model is not None else self._config.whisper_model
         target_accel = acceleration if acceleration is not None else self._config.whisper_acceleration
+        changes = {"whisper_model": target_model, "whisper_acceleration": target_accel}
+        # Nur bei ausdrücklicher Wahl: Ein Eintrag in state.json hätte Vorrang
+        # vor VOCIX_MODEL_DIR.
+        if model_dir is not None:
+            changes["whisper_model_dir"] = model_dir
 
         def _worker():
             if not self._stt_reload_lock.acquire(blocking=False):
@@ -251,13 +282,8 @@ class VocixApp:
                 return
             try:
                 self._overlay.show(t("overlay.loading_model_named", name=target_model), "processing")
-                new_config = replace(
-                    self._config,
-                    whisper_model=target_model,
-                    whisper_acceleration=target_accel,
-                )
                 try:
-                    new_stt = WhisperSTT(new_config)
+                    new_stt = WhisperSTT(replace(self._config, **changes))
                 except Exception as e:
                     logger.error("Model switch failed (model=%s, accel=%s): %s",
                                  target_model, target_accel, e, exc_info=True)
@@ -268,11 +294,11 @@ class VocixApp:
                     return
                 old_stt = self._stt
                 self._stt = new_stt
-                # Gemeinsame Config-Instanz in-place aktualisieren (nicht die
-                # Referenz ersetzen) — sonst sähen Recorder/Overlay/Prozessoren
-                # den neuen Stand nicht mehr. Die neue STT liest translate/
-                # language dann live von derselben Instanz.
-                self._config.update_from(new_config)
+                # Nur die geladenen Werte in die gemeinsame Config schreiben. Der
+                # Nutzer kann während des Ladens anderes umgestellt haben. Die
+                # neue STT liest translate/language live von dieser Instanz.
+                for name, value in changes.items():
+                    setattr(self._config, name, value)
                 new_stt._config = self._config
                 # CUDA-VRAM des alten Modells deterministisch freigeben — sonst
                 # bleibt es belegt, bis der Pipeline-Thread seine Referenz fallen
@@ -280,8 +306,7 @@ class VocixApp:
                 del old_stt
                 gc.collect()
                 with update_state() as state:
-                    state["whisper_model"] = target_model
-                    state["whisper_acceleration"] = target_accel
+                    state.update(changes)
                 self._tray.update_whisper_settings(
                     model=target_model,
                     acceleration=target_accel,
@@ -483,6 +508,7 @@ class VocixApp:
     # Felder, die nur beim Programmstart konsumiert werden (Log-Handler werden
     # einmalig angehängt) — Änderungen daran greifen erst nach einem Neustart.
     _RESTART_REQUIRED_FIELDS = ("log_level", "log_file")
+    _WHISPER_FIELDS = ("whisper_model", "whisper_acceleration", "whisper_model_dir")
     _INJECTOR_FIELDS = ("clipboard_delay", "paste_delay", "rdp_mode")
 
     def apply_settings(self, new_config) -> bool:
@@ -504,6 +530,11 @@ class VocixApp:
 
         if any(getattr(old, f) != getattr(new_config, f) for f in HOTKEY_FIELDS):
             self._rebind_hotkeys(new_config)
+
+        # Das Whisper-Modell übernimmt erst _reload_stt, wenn es geladen ist.
+        whisper_target = [getattr(new_config, f) for f in self._WHISPER_FIELDS]
+        whisper_active = {f: getattr(old, f) for f in self._WHISPER_FIELDS}
+        requested, new_config = new_config, replace(new_config, **whisper_active)
 
         with update_state() as s:
             for field_name in self._STATE_PERSISTED_FIELDS:
@@ -529,11 +560,6 @@ class VocixApp:
         if old.language != new_config.language:
             i18n.set_language(new_config.language)
 
-        if (old.whisper_model != new_config.whisper_model
-            or old.whisper_acceleration != new_config.whisper_acceleration
-            or old.whisper_model_dir != new_config.whisper_model_dir):
-            self._reload_stt()
-
         # Injector cached clipboard_delay/paste_delay/rdp_mode im Konstruktor —
         # bei Änderung neu erzeugen, damit die neuen Werte greifen.
         if (getattr(self, "_injector", None) is not None
@@ -544,11 +570,15 @@ class VocixApp:
             self._tray.refresh()
 
         changed = any(
-            getattr(old, f) != getattr(new_config, f)
+            getattr(old, f) != getattr(requested, f)
             for f in self._STATE_PERSISTED_FIELDS
         ) or old.llm != new_config.llm
         if changed and self._overlay is not None:
             self._overlay.show_temporary(t("settings.notice.saved"), "done")
+
+        # Zuletzt, damit „Lade Modell…“ nicht sofort von „Gespeichert“ verdeckt wird
+        if whisper_target != list(whisper_active.values()):
+            self._reload_stt(*whisper_target)
 
         return any(
             getattr(old, f) != getattr(new_config, f)

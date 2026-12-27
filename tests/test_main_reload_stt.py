@@ -5,6 +5,7 @@ Konstruiert eine minimale Harness mit Mocks statt VocixApp.__init__ aufzurufen
 """
 from __future__ import annotations
 
+import json
 import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -141,6 +142,38 @@ def test_reload_lock_rejects_concurrent_reload(monkeypatch, tmp_path):
 
         can_finish.set()
         _wait_for_lock_release(app._stt_reload_lock)
+
+
+def test_reload_keeps_settings_changed_meanwhile(monkeypatch, tmp_path):
+    """Der Ladevorgang dauert; was der Nutzer währenddessen umstellt, bleibt."""
+    app, *_ = _make_harness(monkeypatch, tmp_path)
+    monkeypatch.setattr("vocix.config.STATE_FILE", tmp_path / "state.json")
+
+    def _load(_config):
+        app._config.translate_to_english = True
+        app._config.language = "en"
+        return MagicMock(device="cpu")
+
+    with patch.object(main_module, "WhisperSTT", side_effect=_load):
+        app._reload_stt(model="medium")
+        _wait_for_lock_release(app._stt_reload_lock)
+
+    assert app._config.whisper_model == "medium"
+    assert app._config.translate_to_english is True
+    assert app._config.language == "en"
+
+
+def test_tray_change_does_not_pin_model_dir(monkeypatch, tmp_path):
+    """Ein Eintrag in state.json würde VOCIX_MODEL_DIR dauerhaft überstimmen."""
+    app, *_ = _make_harness(monkeypatch, tmp_path)
+    state_file = tmp_path / "state.json"
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+
+    with patch.object(main_module, "WhisperSTT", return_value=MagicMock(device="cpu")):
+        app._reload_stt(model="medium")
+        _wait_for_lock_release(app._stt_reload_lock)
+
+    assert "whisper_model_dir" not in json.loads(state_file.read_text())
 
 
 def test_reload_releases_lock_on_exception(monkeypatch, tmp_path):

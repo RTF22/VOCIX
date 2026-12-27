@@ -32,6 +32,8 @@ def _get_app_dir() -> Path:
 
 APP_DIR = _get_app_dir()
 
+DEFAULT_MODEL_DIR = APP_DIR / "models"
+
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-6"
 
 # Von Anthropic abgeschaltete Modelle, Anfragen enden mit 404. Quelle, dort als
@@ -166,7 +168,7 @@ class Config:
         default_factory=lambda: os.getenv("VOCIX_WHISPER_LANGUAGE", "")
     )
     whisper_model_dir: str = field(default_factory=lambda: os.getenv(
-        "VOCIX_MODEL_DIR", str(APP_DIR / "models")
+        "VOCIX_MODEL_DIR", str(DEFAULT_MODEL_DIR)
     ))
 
     @property

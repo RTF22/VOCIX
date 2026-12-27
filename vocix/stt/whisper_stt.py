@@ -1,14 +1,58 @@
+import ctypes
+import errno
 import logging
+import sys
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 from faster_whisper import WhisperModel
 
-from vocix.config import Config
+from vocix.config import DEFAULT_MODEL_DIR, Config
 from vocix.stt.base import STTEngine
 
 logger = logging.getLogger(__name__)
+
+# Nach Größe und damit nach Erkennungsqualität aufsteigend
+_MODELS_BY_SIZE = ("tiny", "base", "small", "medium", "large-v3-turbo", "large-v3")
+
+_PF_AVX_INSTRUCTIONS_AVAILABLE = 39  # Win32 IsProcessorFeaturePresent
+
+
+class ModelDirError(OSError):
+    """Der Modellordner fehlt und lässt sich nicht anlegen."""
+
+
+def cpu_supports_avx() -> bool:
+    if sys.platform != "win32":
+        return True
+    return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(_PF_AVX_INSTRUCTIONS_AVAILABLE))
+
+
+def load_failure_reason(error: BaseException) -> str:
+    """Ursache eines Ladefehlers: "cpu", "download", "model_dir" oder "unknown"."""
+    if not cpu_supports_avx():
+        return "cpu"
+    chain = []
+    current: BaseException | None = error
+    while current is not None and current not in chain:
+        chain.append(current)
+        current = current.__cause__ or current.__context__
+
+    # Netzwerk vor Schreibrechten: Eine Firewall meldet sich als PermissionError.
+    if any(isinstance(e, (ConnectionError, TimeoutError))
+           or type(e).__module__.split(".")[0] in ("httpx", "httpcore", "requests", "urllib3")
+           for e in chain):
+        return "download"
+    if any(isinstance(e, (ModelDirError, PermissionError))
+           or isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EROFS)
+           for e in chain):
+        return "model_dir"
+    # Nicht im Cache gefunden oder nach einem Abbruch unvollständig
+    if any(type(e).__module__.startswith("huggingface_hub") or "model.bin" in str(e) for e in chain):
+        return "download"
+    return "unknown"
 
 
 @lru_cache(maxsize=1)
@@ -45,7 +89,7 @@ def _resolve_device(acceleration: str) -> tuple[str, str]:
     return "cpu", "int8"
 
 
-def load_stt(config: Config) -> tuple["WhisperSTT", bool]:
+def load_stt(config: Config, *, local_only: bool = False) -> tuple["WhisperSTT", bool]:
     """Lädt WhisperSTT und fällt bei Fehler auf dem GPU-Pfad einmalig auf CPU zurück.
 
     Die Entscheidung fällt am effektiv aufgelösten Device, nicht am
@@ -54,31 +98,61 @@ def load_stt(config: Config) -> tuple["WhisperSTT", bool]:
     Fallback wird ``config.whisper_acceleration`` auf ``"cpu"`` festgeschrieben,
     damit App-Zustand und State-Persistenz konsistent bleiben.
 
-    Returns ``(stt, fell_back_to_cpu)``. Die ursprüngliche Exception wird nur
-    weitergereicht, wenn bereits der CPU-Pfad scheitert — das ist der echte
-    pre-AVX-Fall, in dem VOCIX auf dieser Maschine nicht lauffähig ist.
+    Returns ``(stt, fell_back_to_cpu)``. Die ursprüngliche Exception wird
+    weitergereicht, wenn der CPU-Pfad scheitert oder das Modell gar nicht erst
+    auf die Platte kam — daran ändert ein anderes Gerät nichts. Die Ursache
+    nennt `load_failure_reason`.
     """
     device, _ = _resolve_device(config.whisper_acceleration)
     try:
-        return WhisperSTT(config), False
-    except Exception:
-        if device == "cpu":
-            raise  # CPU-Pfad gescheitert → wirklich fatal (keine AVX-CPU)
+        return WhisperSTT(config, local_only=local_only), False
+    except Exception as e:
+        if device == "cpu" or load_failure_reason(e) in ("download", "model_dir"):
+            raise
         logger.warning(
             "STT load on device=%s failed — falling back to CPU/int8",
             device, exc_info=True,
         )
         config.whisper_acceleration = "cpu"
-        return WhisperSTT(config), True
+        return WhisperSTT(config, local_only=local_only), True
+
+
+def load_any_local_stt(config: Config) -> "WhisperSTT | None":
+    """Lädt ersatzweise ein Modell, das schon auf der Platte liegt.
+
+    Bevorzugt das nächstkleinere unter dem gewünschten, sonst das nächstgrößere.
+    Sucht auch im Standardordner, falls der eingestellte nicht erreichbar ist.
+    Bei Erfolg steht das geladene Modell in `config`, sonst kommt None zurück.
+    """
+    wanted = config.whisper_model
+    position = _MODELS_BY_SIZE.index(wanted) if wanted in _MODELS_BY_SIZE else len(_MODELS_BY_SIZE)
+    names = (wanted, *reversed(_MODELS_BY_SIZE[:position]), *_MODELS_BY_SIZE[position + 1:])
+    for folder in dict.fromkeys((config.whisper_model_dir, str(DEFAULT_MODEL_DIR))):
+        for name in names:
+            candidate = replace(config, whisper_model=name, whisper_model_dir=folder)
+            try:
+                stt, _ = load_stt(candidate, local_only=True)
+            except Exception as e:
+                logger.debug("No usable local model '%s' in %s: %s", name, folder, e)
+                continue
+            config.whisper_model = name
+            config.whisper_model_dir = folder
+            config.whisper_acceleration = candidate.whisper_acceleration
+            stt._config = config
+            return stt
+    return None
 
 
 class WhisperSTT(STTEngine):
     """Speech-to-Text mit faster-whisper (CTranslate2)."""
 
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, *, local_only: bool = False):
         self._config = config
         model_dir = Path(config.whisper_model_dir)
-        model_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            model_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise ModelDirError(f"Model directory not usable: {e}") from e
 
         device, compute_type = _resolve_device(config.whisper_acceleration)
         logger.info(
@@ -87,28 +161,27 @@ class WhisperSTT(STTEngine):
         )
         # CTranslate2 wirft hier bei pre-AVX-CPUs (RuntimeError/OSError) sowie
         # bei GPU-Wahl ohne cuDNN/cuBLAS. Caller entscheidet, ob das fatal ist
-        # (Startup → Dialog + sys.exit) oder nur ein Toast (Laufzeit-Wechsel).
+        # (Startup → Ausweichmodell oder Dialog) oder nur ein Toast (Laufzeit-Wechsel).
         #
         # Erst offline laden — spart bei jedem Start einen HEAD-Request gegen
-        # HuggingFace. Fällt nur bei wirklich fehlendem Modell auf Online-
-        # Download zurück.
+        # HuggingFace. Der zweite Versuch lädt ein fehlendes Modell herunter
+        # und vervollständigt einen abgebrochenen Download. Letzterer meldet
+        # sich als RuntimeError von CTranslate2 („Unable to open file …“).
+        options = {
+            "device": device, "compute_type": compute_type, "download_root": str(model_dir),
+        }
+        self._model = None
         try:
-            self._model = WhisperModel(
-                config.whisper_model,
-                device=device,
-                compute_type=compute_type,
-                download_root=str(model_dir),
-                local_files_only=True,
-            )
+            self._model = WhisperModel(config.whisper_model, local_files_only=True, **options)
             logger.info("Whisper model loaded offline from cache")
-        except (FileNotFoundError, OSError, ValueError) as e:
+        except Exception as e:
+            if local_only:
+                raise
             logger.info("Model not in cache (%s) — downloading from HuggingFace", e)
-            self._model = WhisperModel(
-                config.whisper_model,
-                device=device,
-                compute_type=compute_type,
-                download_root=str(model_dir),
-            )
+        # Außerhalb des except-Blocks, sonst hinge der Fehler von oben als
+        # Ursache an einem neuen und load_failure_reason läge falsch.
+        if self._model is None:
+            self._model = WhisperModel(config.whisper_model, **options)
         self._device = device
         self._compute_type = compute_type
         logger.info("Whisper model loaded (device=%s)", device)
