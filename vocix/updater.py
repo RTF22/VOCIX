@@ -298,7 +298,6 @@ goto copy
 
 :copy_failed
 echo [%date% %time%] Update abgebrochen, starte die vorhandene Version >> "%LOG%"
-echo Die neuen Dateien bleiben zur Diagnose in der Quelle liegen >> "%LOG%"
 
 :launch
 if not exist "%VOCIX_UPDATE_TARGET%\%VOCIX_UPDATE_EXE%" goto no_exe
@@ -310,7 +309,7 @@ goto cleanup
 echo [%date% %time%] Nicht gefunden: "%VOCIX_UPDATE_TARGET%\%VOCIX_UPDATE_EXE%" >> "%LOG%"
 
 :cleanup
-if "%RC%"=="0" rd /s /q "%VOCIX_UPDATE_STAGING%" 2>NUL
+rd /s /q "%VOCIX_UPDATE_STAGING%" 2>NUL
 endlocal
 (goto) 2>nul & del "%~f0"
 """

@@ -23,7 +23,7 @@ Local voice dictation app for Windows 11 with a global hotkey. Capture speech, t
 
 - **Push-to-Talk** via global hotkey (default: `Pause`)
 - **Three modes:**
-  - **A — Clean:** Clean transcription; strips filler words (um, uh, like, ...) with light corrections
+  - **A — Clean:** Clean transcription; strips filler words (um, uh, erm, ...) with light corrections
   - **B — Business:** Rewrites speech into professional business language (LLM-powered)
   - **C — Rage:** De-escalates aggressive language into polite phrasing (LLM-powered)
 - **Multi-provider LLM for modes B and C** — pick your backend in the settings dialog: Anthropic Claude, any OpenAI-compatible API (OpenAI, Groq, OpenRouter, LM Studio, llama.cpp-server, vLLM via `base_url`) or local Ollama models. Per-mode override (e.g. Business on cloud Claude, Rage on local Llama). Provider failures fall back to Clean mode and surface an orange toast — no more silent degradation.

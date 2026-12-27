@@ -23,7 +23,7 @@ Lokale Sprachdiktion-App für Windows 11 mit globalem Hotkey. Sprache aufnehmen,
 
 - **Push-to-Talk** per globalem Hotkey (Standard: `Pause`)
 - **Drei Modi:**
-  - **A — Clean:** Saubere Transkription, entfernt Füllwörter (äh, ähm, also, ...), leichte Korrektur
+  - **A — Clean:** Saubere Transkription, entfernt Füllwörter (äh, ähm, hm, ...), leichte Korrektur
   - **B — Business:** Wandelt Sprache in professionelle Geschäftssprache um (LLM-gestützt)
   - **C — Rage:** Deeskaliert aggressive Sprache in höfliche Formulierungen (LLM-gestützt)
 - **Multi-Provider-LLM für Modi B und C** — Backend frei wählbar im Einstellungsdialog: Anthropic Claude, jede OpenAI-kompatible API (OpenAI, Groq, OpenRouter, LM Studio, llama.cpp-Server, vLLM via `base_url`) oder lokale Ollama-Modelle. Per-Mode-Override (z. B. Business über Cloud-Claude, Rage über lokales Llama). Provider-Fehler fallen auf Clean-Modus zurück und zeigen einen orangenen Toast — kein stiller Fallback mehr.

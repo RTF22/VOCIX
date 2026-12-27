@@ -381,3 +381,23 @@ def test_real_exclusive_lock_on_windows(isolated_state):
     with config_module.update_state() as s:
         s["translate_to_english"] = True
     assert _read(isolated_state)["translate_to_english"] is True
+
+
+def test_migration_hint_survives_llm_block_of_wrong_type(tmp_path, monkeypatch):
+    """Ein `llm`-Block, der kein Objekt ist, darf den Start nicht abbrechen."""
+    from unittest.mock import MagicMock
+
+    from vocix.config import Config
+    from vocix.main import VocixApp
+
+    state_file = tmp_path / "state.json"
+    state_file.write_text('{"llm": ["kaputt"]}', encoding="utf-8")
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+
+    app = VocixApp.__new__(VocixApp)
+    app._config = Config.load(env_file=tmp_path / "keine.env")
+    app._overlay = MagicMock()
+    app._maybe_show_llm_migration_hint()
+
+    app._overlay.show_temporary.assert_called_once()

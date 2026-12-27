@@ -481,8 +481,8 @@ class TestHelperBatchRun:
         assert (inst.target / "VOCIX.exe").read_bytes() == inst.old_exe
         assert "Update abgebrochen" in inst.log_text()
         inst.assert_user_files_kept()
-        # Staging bleibt zur Diagnose, der Batch enthält nichts Auswertbares
-        assert (inst.staging() / "VOCIX.exe").exists()
+        # Das entpackte Release ist groß, zur Diagnose genügt das Log
+        assert not inst.staging().exists()
         assert not batch.exists()
 
     def test_missing_source_restarts_old_version(self, make_install, monkeypatch):

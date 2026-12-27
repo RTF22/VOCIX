@@ -600,7 +600,8 @@ class VocixApp:
         if not self._config.anthropic_api_key:
             return
         # Wenn der User schon ein neues llm-Schema hat, ist nichts zu sagen.
-        if (state.get("llm") or {}).get("providers"):
+        # Config statt state: Dort ist geprüft, dass llm ein Objekt ist.
+        if self._config.llm.get("providers"):
             return
         self._overlay.show_temporary(t("migration.llm.headline"), "error")
         with update_state() as s:
