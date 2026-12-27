@@ -1,19 +1,4 @@
-import tkinter as tk
-
-import pytest
-
 from vocix.ui.help_popup import HelpButton, show_help
-
-
-@pytest.fixture
-def root():
-    try:
-        r = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Kein Display verfuegbar")
-    r.withdraw()
-    yield r
-    r.destroy()
 
 
 def test_help_button_creates_question_mark(root):

@@ -1,19 +1,7 @@
 import tkinter as tk
 
-import pytest
 
 from vocix.ui.tooltip import Tooltip
-
-
-@pytest.fixture
-def root():
-    try:
-        r = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Kein Display verfügbar")
-    r.withdraw()
-    yield r
-    r.destroy()
 
 
 def test_tooltip_shows_after_delay(root):

@@ -1,4 +1,3 @@
-import tkinter as tk
 from dataclasses import replace
 
 import pytest
@@ -6,17 +5,6 @@ import pytest
 from vocix.config import Config
 from vocix.i18n import t
 from vocix.ui.settings import SettingsDialog
-
-
-@pytest.fixture
-def root():
-    try:
-        r = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Kein Display verfuegbar")
-    r.withdraw()
-    yield r
-    r.destroy()
 
 
 @pytest.fixture
