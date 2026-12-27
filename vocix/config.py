@@ -30,6 +30,48 @@ def _get_app_dir() -> Path:
 
 APP_DIR = _get_app_dir()
 
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-6"
+
+# Von Anthropic abgeschaltete Modelle, Anfragen enden mit 404. Quelle, dort als
+# „Retired" geführt (Stand 27.12.2026):
+# https://platform.claude.com/docs/en/about-claude/model-deprecations
+RETIRED_ANTHROPIC_MODELS = frozenset({
+    "claude-sonnet-4-5-20250929", "claude-sonnet-4-5",
+    "claude-opus-4-1-20250805",
+    "claude-opus-4-20250514",
+    "claude-sonnet-4-20250514",
+    "claude-3-7-sonnet-20250219",
+    "claude-3-5-sonnet-20241022", "claude-3-5-sonnet-20240620",
+    "claude-3-5-haiku-20241022",
+    "claude-3-opus-20240229", "claude-3-sonnet-20240229", "claude-3-haiku-20240307",
+    "claude-2.1", "claude-2.0",
+    "claude-1.3", "claude-1.2", "claude-1.1", "claude-1.0",
+    "claude-instant-1.2", "claude-instant-1.1", "claude-instant-1.0",
+})
+
+
+def _is_retired_model(model: object) -> bool:
+    return isinstance(model, str) and model.strip() in RETIRED_ANTHROPIC_MODELS
+
+
+def _migrate_retired_models(state: dict) -> bool:
+    """Ersetzt abgeschaltete Claude-Modelle im State durch den Default.
+
+    Betrifft das alte Feld `anthropic_model` und den Anthropic-Slot im
+    `llm`-Block. Gibt True zurück, wenn etwas geändert wurde.
+    """
+    changed = False
+    if _is_retired_model(state.get("anthropic_model")):
+        state["anthropic_model"] = DEFAULT_ANTHROPIC_MODEL
+        changed = True
+    llm = state.get("llm")
+    providers = llm.get("providers") if isinstance(llm, dict) else None
+    slot = providers.get("anthropic") if isinstance(providers, dict) else None
+    if isinstance(slot, dict) and _is_retired_model(slot.get("model")):
+        slot["model"] = DEFAULT_ANTHROPIC_MODEL
+        changed = True
+    return changed
+
 
 def _get_state_file() -> Path:
     """Pfad zur persistenten State-Datei für User-Einstellungen (z.B. übersprungene Update-Versionen)."""
@@ -141,7 +183,7 @@ class Config:
 
     # Anthropic
     anthropic_api_key: str = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
-    anthropic_model: str = "claude-sonnet-4-20250514"
+    anthropic_model: str = DEFAULT_ANTHROPIC_MODEL
     anthropic_timeout: float = 15.0  # Sekunden — bei Timeout Fallback auf Clean-Modus
 
     # Roher llm-Block aus state.json — wird in load() gefüllt.
@@ -210,6 +252,9 @@ class Config:
             load_dotenv(path)
         config = cls()
         state = load_state()
+        if _migrate_retired_models(state):
+            with update_state() as stored_state:
+                _migrate_retired_models(stored_state)
         stored = state.get("language")
         if stored in ("de", "en"):
             config.language = stored
@@ -324,6 +369,13 @@ class Config:
                 timeout = float(env_timeout)
             except ValueError:
                 pass
+
+        # Umgebung und Dialog-Eingaben laufen nicht durch die State-Migration,
+        # deshalb hier noch einmal. Ein fehlendes Modell heißt ebenfalls Default.
+        if slot_id == "anthropic":
+            model = model or self.anthropic_model
+            if _is_retired_model(model):
+                model = DEFAULT_ANTHROPIC_MODEL
 
         return ProviderConfig(
             kind=slot_id, api_key=api_key, base_url=base_url, model=model, timeout=float(timeout),

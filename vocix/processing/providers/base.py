@@ -14,6 +14,18 @@ class ProviderError(Exception):
     """
 
 
+class ModelNotFoundError(ProviderError):
+    """Der Anbieter kennt das eingestellte Modell nicht (mehr).
+
+    Eigener Typ, weil hier nur der Nutzer helfen kann: Er muss in den
+    Einstellungen ein anderes Modell wählen.
+    """
+
+    def __init__(self, model: str):
+        super().__init__(f"model not found: {model}")
+        self.model = model
+
+
 @dataclass
 class ProviderConfig:
     """In-Memory-Repräsentation eines Provider-Slots aus state.json."""

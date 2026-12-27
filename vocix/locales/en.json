@@ -154,7 +154,7 @@
       "min_duration": "Recordings shorter than this are discarded (prevents accidental triggers).",
       "whisper_language_override": "Forces a different Whisper language than input. \"auto\" = follow input language.",
       "sample_rate": "Whisper expects 16000 Hz — other values are experimental.",
-      "anthropic_model": "Claude model used for Business/Rage. Sonnet 4.6 is default.",
+      "anthropic_model": "Claude model used for Business/Rage. Sonnet 5.6 is default.",
       "anthropic_timeout": "Maximum wait time for an Anthropic API response.",
       "test_button": "Sends a short ping to the Anthropic API to check the key.",
       "browse_button": "Open a file or directory picker.",
@@ -193,7 +193,7 @@
       },
       "anthropic_model": {
         "title": "Anthropic model ID",
-        "body": "claude-sonnet-4-6 — fast, good for Business/Rage (default).\nclaude-opus-4-7 — highest quality, slower, more expensive.\nclaude-haiku-4-5-20251001 — very fast, cheap, simple rephrasing."
+        "body": "claude-sonnet-5-6 — fast, good for Business/Rage (default).\nclaude-opus-5-6 — higher quality, slower, more expensive.\nclaude-haiku-5-5 — very fast, cheap, simple rephrasing."
       }
     },
     "status": {
@@ -244,9 +244,11 @@
 
   "provider.test.success": "Connection OK",
   "provider.test.error": "Error: {detail}",
+  "provider.test.model_not_found": "Model no longer available, please change model ID: {model}",
   "provider.test.in_progress": "Testing…",
 
   "provider.fallback.toast": "{mode} unavailable — using Clean mode",
+  "provider.fallback.model_not_found": "{mode}:\nModel no longer available\n({model}).\nPlease change it in Settings\nunder “AI Provider”.",
 
   "settings.tab.llm": "AI Provider",
   "settings.llm.section.routing": "Mode Routing",

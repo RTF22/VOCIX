@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from functools import partial
 
 import keyboard
 
@@ -29,6 +30,7 @@ from vocix.processing.base import TextProcessor
 from vocix.processing.business import BusinessProcessor
 from vocix.processing.clean import CleanProcessor
 from vocix.processing.latex import LatexProcessor
+from vocix.processing.providers import ModelNotFoundError
 from vocix.processing.rage import RageProcessor
 from vocix.stt.whisper_stt import WhisperSTT, cuda_available, load_stt
 from vocix.ui import native_dialog
@@ -141,14 +143,8 @@ class VocixApp:
             "rage": RageProcessor(self._config),
             "latex": LatexProcessor(self._config),
         }
-        # Toast-Callback verkabeln: bei Provider-Fallback orange Meldung im Overlay
-        def _on_llm_fallback(mode_name: str, reason: str) -> None:
-            msg = t("provider.fallback.toast", mode=mode_name)
-            logger.info("LLM fallback for %s: %s", mode_name, reason)
-            self._overlay.show_temporary(msg, "error")
-        self._processors["business"].set_fallback_callback(_on_llm_fallback)
-        self._processors["rage"].set_fallback_callback(_on_llm_fallback)
-        self._processors["latex"].set_fallback_callback(_on_llm_fallback)
+        self._llm_notice: str | None = None
+        self._wire_llm_fallback()
 
         # Tray
         self._tray = TrayApp(
@@ -182,6 +178,22 @@ class VocixApp:
         self._maybe_show_llm_migration_hint()
         logger.info("VOCIX ready — mode: %s | language: %s",
                     self._current_mode, self._config.language)
+
+    def _wire_llm_fallback(self) -> None:
+        """Verkabelt den Fallback-Hinweis der LLM-Modi. Er wird nur vorgemerkt:
+        `_process_pipeline` zeigt ihn nach dem Einfügen statt „Eingefügt" — vorher
+        angezeigt, wäre er nach Sekundenbruchteilen überschrieben."""
+        def _on_llm_fallback(mode_name: str, reason: str, processor) -> None:
+            logger.info("LLM fallback for %s: %s", mode_name, reason)
+            error = processor.last_error
+            if isinstance(error, ModelNotFoundError):
+                self._llm_notice = t("provider.fallback.model_not_found",
+                                     mode=mode_name, model=error.model)
+            else:
+                self._llm_notice = t("provider.fallback.toast", mode=mode_name)
+        for mode in ("business", "rage", "latex"):
+            processor = self._processors[mode]
+            processor.set_fallback_callback(partial(_on_llm_fallback, processor=processor))
 
     def _set_mode(self, mode: str) -> None:
         self._current_mode = mode
@@ -349,6 +361,7 @@ class VocixApp:
             # Transformation — Modus-Snapshot vom Aufnahmeende verwenden
             processor = self._processors.get(mode, self._processors["clean"])
             self._overlay.show(t("overlay.processing", name=processor.name), "processing")
+            self._llm_notice = None
             processed_text = processor.process(raw_text)
 
             if not processed_text.strip():
@@ -365,7 +378,10 @@ class VocixApp:
 
             # Einfügen
             self._injector.inject(processed_text)
-            self._overlay.show_temporary(t("overlay.inserted"), "done")
+            if self._llm_notice:
+                self._overlay.show_temporary(self._llm_notice, "error")
+            else:
+                self._overlay.show_temporary(t("overlay.inserted"), "done")
             logger.info("   Text injected (%d chars)", len(processed_text))
 
             # History + Stats nach erfolgreichem Inject

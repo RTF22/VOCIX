@@ -123,7 +123,7 @@ VOCIX_LLM_RAGE=
 
 # Anthropic Claude
 VOCIX_LLM_ANTHROPIC_API_KEY=sk-ant-dein-key-hier
-VOCIX_LLM_ANTHROPIC_MODEL=claude-sonnet-4-6
+VOCIX_LLM_ANTHROPIC_MODEL=claude-sonnet-5-6
 VOCIX_LLM_ANTHROPIC_TIMEOUT=15
 
 # OpenAI-kompatibel (OpenAI, Groq, OpenRouter, LM Studio, llama.cpp, vLLM …)

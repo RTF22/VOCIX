@@ -32,6 +32,9 @@ def _ping_anthropic(api_key: str, model: str, timeout: float) -> tuple[bool, str
         return True, ""
     except Exception as e:
         logger.info("Anthropic ping failed: %s", e)
+        from vocix.processing.providers.anthropic_provider import is_model_not_found
+        if is_model_not_found(e):
+            return False, t("provider.test.model_not_found", model=model)
         return False, str(e)
 
 

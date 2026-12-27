@@ -43,6 +43,9 @@ class LLMBackedProcessor(TextProcessor):
         # Aussprache bei Provider-Fehler nicht zerschnitten wird.
         self._fallback = fallback_processor if fallback_processor is not None else CleanProcessor()
         self._on_fallback = on_fallback
+        # Fehler des letzten process()-Laufs, None nach Erfolg. Der Callback
+        # bekommt nur Text; hierüber erkennt der Aufrufer die Fehlerart.
+        self.last_error: ProviderError | None = None
 
     def set_fallback_callback(self, cb: FallbackCallback | None) -> None:
         self._on_fallback = cb
@@ -52,6 +55,7 @@ class LLMBackedProcessor(TextProcessor):
         return self._name
 
     def process(self, text: str) -> str:
+        self.last_error = None
         if not text.strip():
             return text
 
@@ -60,6 +64,7 @@ class LLMBackedProcessor(TextProcessor):
             provider = build_provider(provider_cfg)
             result = provider.complete(system=t(self._prompt_key), user=text)
         except ProviderError as e:
+            self.last_error = e
             logger.info("%s: provider failed (%s) — falling back to %s",
                         self._name, e, self._fallback.name)
             if self._on_fallback is not None:
