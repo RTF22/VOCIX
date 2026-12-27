@@ -261,50 +261,77 @@ def _extract_payload(zip_path: Path, work_dir: Path) -> Path:
     return work_dir
 
 
-_HELPER_BATCH_TEMPLATE = """@echo off
-setlocal
-set "PID={pid}"
-set "STAGING={staging}"
-set "TARGET={target}"
-set "EXE={exe}"
-set "LOG=%TEMP%\\vocix-update.log"
+# Reines ASCII ohne eingesetzte Werte: cmd liest Batch-Dateien in der
+# OEM-Codepage, Umlaute oder „Łukasz" gingen dabei verloren. Alle Pfade kommen
+# deshalb als Umgebungsvariablen (Unicode) vom Aufrufer, siehe _helper_env().
+# %VAR% nur innerhalb von Anführungszeichen verwenden, auch bei echo — sonst
+# zerlegt ein & oder ) im Pfad die Zeile. Delayed Expansion bleibt aus, damit !
+# im Pfad erhalten bleibt.
+_HELPER_BATCH = r"""@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+set "SYS=%SystemRoot%\System32"
+set "POWERSHELL=%SYS%\WindowsPowerShell\v1.0\powershell.exe"
+set "LOG=%TEMP%\vocix-update.log"
+set "TRIES=0"
 
-echo [%date% %time%] Updater gestartet, warte auf PID %PID% > "%LOG%"
+echo [%date% %time%] Updater gestartet, warte auf PID %VOCIX_UPDATE_PID% > "%LOG%"
+echo Quelle: "%VOCIX_UPDATE_STAGING%" >> "%LOG%"
+echo Ziel: "%VOCIX_UPDATE_TARGET%" >> "%LOG%"
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try {{ Wait-Process -Id %PID% -Timeout 30 -ErrorAction Stop }} catch {{ }}" >>"%LOG%" 2>&1
+"%POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command "try { Wait-Process -Id %VOCIX_UPDATE_PID% -Timeout 30 -ErrorAction Stop } catch { }" >>"%LOG%" 2>&1
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-Process -Id %PID% -ErrorAction SilentlyContinue) {{ Stop-Process -Id %PID% -Force }}" >>"%LOG%" 2>&1
+"%POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -Command "if (Get-Process -Id %VOCIX_UPDATE_PID% -ErrorAction SilentlyContinue) { Stop-Process -Id %VOCIX_UPDATE_PID% -Force }" >>"%LOG%" 2>&1
 
-timeout /t 2 /nobreak >NUL
+"%SYS%\timeout.exe" /t 2 /nobreak >NUL
 
 echo [%date% %time%] VOCIX beendet, kopiere Dateien >> "%LOG%"
-xcopy /E /I /Y /Q "%STAGING%\\*" "%TARGET%\\" >>"%LOG%" 2>&1
-if errorlevel 1 (
-    echo [%date% %time%] xcopy fehlgeschlagen >> "%LOG%"
-    goto end
-)
 
-echo [%date% %time%] Starte %TARGET%\\%EXE% >> "%LOG%"
-start "" "%TARGET%\\%EXE%"
+:copy
+set /a TRIES+=1
+"%SYS%\xcopy.exe" /E /I /Y /Q "%VOCIX_UPDATE_STAGING%\*" "%VOCIX_UPDATE_TARGET%\" >>"%LOG%" 2>&1
+set "RC=%errorlevel%"
+if "%RC%"=="0" goto launch
+echo [%date% %time%] xcopy fehlgeschlagen, Code %RC%, Versuch %TRIES% von 3 >> "%LOG%"
+if %TRIES% GEQ 3 goto copy_failed
+"%SYS%\timeout.exe" /t 2 /nobreak >NUL
+goto copy
 
-:end
-rd /s /q "%STAGING%" 2>NUL
+:copy_failed
+echo [%date% %time%] Update abgebrochen, starte die vorhandene Version >> "%LOG%"
+echo Die neuen Dateien bleiben zur Diagnose in der Quelle liegen >> "%LOG%"
+
+:launch
+if not exist "%VOCIX_UPDATE_TARGET%\%VOCIX_UPDATE_EXE%" goto no_exe
+echo [%date% %time%] Starte "%VOCIX_UPDATE_TARGET%\%VOCIX_UPDATE_EXE%" >> "%LOG%"
+start "" "%VOCIX_UPDATE_TARGET%\%VOCIX_UPDATE_EXE%"
+goto cleanup
+
+:no_exe
+echo [%date% %time%] Nicht gefunden: "%VOCIX_UPDATE_TARGET%\%VOCIX_UPDATE_EXE%" >> "%LOG%"
+
+:cleanup
+if "%RC%"=="0" rd /s /q "%VOCIX_UPDATE_STAGING%" 2>NUL
 endlocal
 (goto) 2>nul & del "%~f0"
 """
 
 
-def _write_helper_batch(staging: Path, target: Path, exe_name: str, pid: int) -> Path:
+def _write_helper_batch(pid: int) -> Path:
     """Schreibt den Helper-Batch in %TEMP% und gibt seinen Pfad zurück."""
     temp = Path(tempfile.gettempdir()) / f"vocix-update-{pid}.bat"
-    content = _HELPER_BATCH_TEMPLATE.format(
-        pid=pid,
-        staging=str(staging),
-        target=str(target),
-        exe=exe_name,
-    )
-    temp.write_text(content, encoding="ascii", errors="replace")
+    temp.write_text(_HELPER_BATCH, encoding="ascii")
     return temp
+
+
+def _helper_env(staging: Path, target: Path, exe_name: str, pid: int) -> dict[str, str]:
+    """Umgebung für den Helper-Batch: die eigene plus dessen Parameter."""
+    return {
+        **os.environ,
+        "VOCIX_UPDATE_PID": str(pid),
+        "VOCIX_UPDATE_STAGING": str(staging),
+        "VOCIX_UPDATE_TARGET": str(target),
+        "VOCIX_UPDATE_EXE": exe_name,
+    }
 
 
 def install_update(
@@ -338,9 +365,10 @@ def install_update(
         except OSError:
             pass
 
-        batch = _write_helper_batch(staging, target, exe_name, os.getpid())
+        pid = os.getpid()
+        batch = _write_helper_batch(pid)
         if spawn:
-            _spawn_detached(batch)
+            _spawn_detached(batch, _helper_env(staging, target, exe_name, pid))
         return batch
     except Exception:
         # Bei Fehler Workdir aufräumen — Erfolgsfall macht der Helper selbst
@@ -348,7 +376,7 @@ def install_update(
         raise
 
 
-def _spawn_detached(batch: Path) -> None:
+def _spawn_detached(batch: Path, env: dict[str, str]) -> None:
     """Startet den Batch losgelöst, ohne sichtbares Fenster."""
     flags = 0
     if os.name == "nt":
@@ -356,8 +384,13 @@ def _spawn_detached(batch: Path) -> None:
         # die Flags sind laut Win32-Doku mutually exclusive und führen
         # sonst zu undefiniertem Verhalten (sichtbare Console).
         flags = 0x08000000
+    # Auch der Batch-Pfad geht als Variable an cmd: Direkt in der Befehlszeile
+    # würden & ( ) und %NAME% darin ausgewertet. /d ignoriert AutoRun-Einträge.
+    # stdin nicht umleiten, sonst bricht timeout.exe sofort ab, statt zu warten.
+    cmd = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe")
     subprocess.Popen(
-        ["cmd.exe", "/c", str(batch)],
+        f'"{cmd}" /d /v:off /s /c ""%VOCIX_UPDATE_BATCH%""',
+        env={**env, "VOCIX_UPDATE_BATCH": str(batch)},
         creationflags=flags,
         close_fds=True,
         shell=False,
