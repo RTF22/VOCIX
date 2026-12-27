@@ -18,7 +18,7 @@ from functools import partial
 import keyboard
 
 from vocix import __version__, i18n, single_instance, updater
-from vocix.audio.recorder import AudioRecorder
+from vocix.audio.recorder import MAX_SECONDS, SAMPLE_RATE, AudioRecorder
 from vocix.config import Config, load_state, update_state
 from vocix.history import History
 from vocix.hotkeys import HOTKEY_FIELDS, HotkeyBindError
@@ -86,7 +86,7 @@ class VocixApp:
         "log_level", "log_file", "whisper_model_dir",
         "overlay_display_seconds",
         "rdp_mode", "clipboard_delay", "paste_delay",
-        "silence_threshold", "min_duration", "sample_rate",
+        "silence_threshold", "min_duration", "input_device",
         "anthropic_api_key", "anthropic_model", "anthropic_timeout",
         "whisper_language_override",
     )
@@ -119,7 +119,7 @@ class VocixApp:
         self._overlay = StatusOverlay(self._config)
         self._overlay.show(t("overlay.loading_model"), "processing")
 
-        self._recorder = AudioRecorder(self._config)
+        self._recorder = AudioRecorder(self._config, on_limit=self._on_record_limit)
         self._overlay.set_level_source(lambda: self._recorder.current_level)
         self._startup_notice: str | None = None
         self._load_initial_stt()
@@ -332,10 +332,37 @@ class VocixApp:
             logger.error("History open failed: %s", e, exc_info=True)
             self._overlay.show_temporary(t("overlay.error"), "error")
 
+    # Solange die Taste gehalten wird, meldet Windows den Druck laufend neu, nach
+    # spätestens 1 s zum ersten Mal. Ein größerer Abstand ist ein neuer Druck,
+    # auch wenn das Loslassen nie ankam (Sperrbildschirm).
+    _KEY_REPEAT_GAP = 1.5
+    _last_key_down = float("-inf")
+    _ignore_held_key = False
+
+    def _on_record_key_down(self) -> None:
+        now = time.monotonic()
+        is_repeat = now - self._last_key_down < self._KEY_REPEAT_GAP
+        self._last_key_down = now
+        if not is_repeat:
+            self._ignore_held_key = False
+            with self._state_lock:
+                if self._processing:
+                    # Unter dem Lock: Die Verarbeitung zeigt ihr Ergebnis danach
+                    # an, der Hinweis bleibt also nicht stehen.
+                    self._overlay.show(t("overlay.busy"), "processing")
+        if not self._ignore_held_key:
+            self._on_record_start()
+
+    def _on_record_key_up(self) -> None:
+        self._last_key_down = float("-inf")
+        self._on_record_stop()
+
+    def _on_record_limit(self) -> None:
+        """Höchstdauer erreicht: verarbeiten, was bis hierher gesprochen wurde."""
+        self._ignore_held_key = True
+        self._on_record_stop(limit_reached=True)
+
     def _on_record_start(self) -> None:
-        # Key-Repeat: Windows feuert on_press_key kontinuierlich, solange die
-        # Taste gehalten wird. Wenn Recorder bereits läuft, Event geräuschlos
-        # verwerfen (keine Logmessages, kein Overlay-Redraw).
         if self._recorder.is_recording:
             return
         with self._state_lock:
@@ -345,13 +372,14 @@ class VocixApp:
         try:
             self._recorder.start()
             badge = t("overlay.translate_badge") if self._config.translate_to_english else None
-            self._overlay.show(t("overlay.recording"), "recording", badge=badge)
+            text = "overlay.recording_default_mic" if self._recorder.uses_replacement else "overlay.recording"
+            self._overlay.show(t(text), "recording", badge=badge)
             logger.info(">> Recording started (hotkey pressed)")
         except RuntimeError as e:
             logger.error("Recording failed: %s", e)
             self._overlay.show_temporary(str(e), "error")
 
-    def _on_record_stop(self) -> None:
+    def _on_record_stop(self, limit_reached: bool = False) -> None:
         if not self._recorder.is_recording:
             return
         with self._state_lock:
@@ -361,85 +389,90 @@ class VocixApp:
             # Modus beim Aufnahmeende einfrieren, damit ein Moduswechsel
             # während STT/Processing die laufende Pipeline nicht beeinflusst
             mode_snapshot = self._current_mode
-        logger.info(">> Recording stopped (hotkey released)")
+        logger.info(">> Recording stopped (%s)", "limit reached" if limit_reached else "hotkey released")
         # Pipeline in separatem Thread, damit Hotkey-Handler nicht blockiert
-        threading.Thread(target=self._process_pipeline, args=(mode_snapshot,), daemon=True).start()
+        threading.Thread(target=self._process_pipeline, args=(mode_snapshot, limit_reached),
+                         name="Pipeline", daemon=True).start()
 
-    def _process_pipeline(self, mode: str) -> None:
+    def _process_pipeline(self, mode: str, limit_reached: bool = False) -> None:
+        text, status, seconds = t("overlay.error"), "error", None
         try:
-            audio = self._recorder.stop()
-            if audio is None:
-                logger.warning("No usable recording (too short or too quiet)")
-                self._overlay.show_temporary(t("overlay.no_speech"), "error")
-                return
-
-            duration = len(audio) / self._config.sample_rate
-            logger.info("   Audio: %.1fs recorded", duration)
-
-            # STT
-            self._overlay.show(t("overlay.transcribing"), "processing")
-            raw_text = self._stt.transcribe(audio)
-            if not raw_text.strip():
-                logger.warning("STT returned empty text")
-                self._overlay.show_temporary(t("overlay.no_text"), "error")
-                return
-
-            logger.info("   Raw text: \"%s\"", raw_text[:100] + ("..." if len(raw_text) > 100 else ""))
-
-            # Transformation — Modus-Snapshot vom Aufnahmeende verwenden
-            processor = self._processors.get(mode, self._processors["clean"])
-            self._overlay.show(t("overlay.processing", name=processor.name), "processing")
-            self._llm_notice = None
-            processed_text = processor.process(raw_text)
-
-            if not processed_text.strip():
-                logger.warning("Processor returned empty result")
-                self._overlay.show_temporary(t("overlay.empty_result"), "error")
-                return
-
-            # Snippet-Expansion (z.B. /sig → Signatur). Läuft nach dem Modus-
-            # Prozessor, sodass Claude den Platzhalter unangetastet lässt.
-            processed_text = self._snippets.expand(processed_text)
-
-            logger.info("   Result (%s): \"%s\"", processor.name,
-                        processed_text[:100] + ("..." if len(processed_text) > 100 else ""))
-
-            # Vor dem Einfügen sichern: Scheitert es, ist der Text noch da.
-            try:
-                self._history.add(processed_text, mode)
-            except Exception:
-                logger.exception("Saving to history failed")
-            self._tray.refresh_history()
-
-            try:
-                self._injector.inject(processed_text)
-            except Exception:
-                logger.exception("Inserting failed, text is kept in history")
-                self._overlay.show_temporary(
-                    t("overlay.insert_failed"), "error", seconds=self._LONG_NOTICE_SECONDS)
-                return
-            if self._llm_notice:
-                self._overlay.show_temporary(self._llm_notice, "error")
-            else:
-                self._overlay.show_temporary(t("overlay.inserted"), "done")
-            logger.info("   Text injected (%d chars)", len(processed_text))
-
-            self._stats.record(processed_text, mode)
-
+            text, status, seconds = self._dictate(mode)
         except Exception as e:
             logger.error("Pipeline error: %s", e, exc_info=True)
-            self._overlay.show_temporary(t("overlay.error"), "error")
         finally:
+            if limit_reached:
+                text = f"{t('overlay.recording_limit', minutes=MAX_SECONDS // 60)}\n{text}"
+                seconds = self._LONG_NOTICE_SECONDS
             with self._state_lock:
                 self._processing = False
+                if seconds is None:
+                    self._overlay.show_temporary(text, status)
+                else:
+                    self._overlay.show_temporary(text, status, seconds=seconds)
+
+    def _dictate(self, mode: str) -> tuple[str, str, float | None]:
+        """Von der Aufnahme bis zum Einfügen. Liefert die Abschlussmeldung für
+        das Overlay: Text, Status und Anzeigedauer (None = wie eingestellt)."""
+        audio = self._recorder.stop()
+        if audio is None:
+            logger.warning("No usable recording (too short or too quiet)")
+            return t("overlay.no_speech"), "error", None
+
+        logger.info("   Audio: %.1fs recorded", len(audio) / SAMPLE_RATE)
+
+        # STT
+        self._overlay.show(t("overlay.transcribing"), "processing")
+        raw_text = self._stt.transcribe(audio)
+        if not raw_text.strip():
+            logger.warning("STT returned empty text")
+            return t("overlay.no_text"), "error", None
+
+        logger.info("   Raw text: \"%s\"", raw_text[:100] + ("..." if len(raw_text) > 100 else ""))
+
+        # Transformation — Modus-Snapshot vom Aufnahmeende verwenden
+        processor = self._processors.get(mode, self._processors["clean"])
+        self._overlay.show(t("overlay.processing", name=processor.name), "processing")
+        self._llm_notice = None
+        processed_text = processor.process(raw_text)
+
+        if not processed_text.strip():
+            logger.warning("Processor returned empty result")
+            return t("overlay.empty_result"), "error", None
+
+        # Snippet-Expansion (z.B. /sig → Signatur). Läuft nach dem Modus-
+        # Prozessor, sodass Claude den Platzhalter unangetastet lässt.
+        processed_text = self._snippets.expand(processed_text)
+
+        logger.info("   Result (%s): \"%s\"", processor.name,
+                    processed_text[:100] + ("..." if len(processed_text) > 100 else ""))
+
+        # Vor dem Einfügen sichern: Scheitert es, ist der Text noch da.
+        try:
+            self._history.add(processed_text, mode)
+        except Exception:
+            logger.exception("Saving to history failed")
+        self._tray.refresh_history()
+
+        try:
+            self._injector.inject(processed_text)
+        except Exception:
+            logger.exception("Inserting failed, text is kept in history")
+            return t("overlay.insert_failed"), "error", self._LONG_NOTICE_SECONDS
+        logger.info("   Text injected (%d chars)", len(processed_text))
+        self._stats.record(processed_text, mode)
+
+        if self._llm_notice:
+            return self._llm_notice, "error", None
+        return t("overlay.inserted"), "done", None
 
     def _register_hotkeys(self, config: Config | None = None) -> None:
         config = config if config is not None else self._config
         # Push-to-Talk: Einzeltaste via on_press_key/on_release_key. Kombos
         # werden bereits in Config.__post_init__ abgelehnt (ADR 004).
         record_key = config.hotkey_record
-        keyboard.on_press_key(record_key, lambda e: self._on_record_start(), suppress=False)
-        keyboard.on_release_key(record_key, lambda e: self._on_record_stop(), suppress=False)
+        keyboard.on_press_key(record_key, lambda e: self._on_record_key_down(), suppress=False)
+        keyboard.on_release_key(record_key, lambda e: self._on_record_key_up(), suppress=False)
 
         # Moduswechsel
         keyboard.add_hotkey(config.hotkey_mode_a, lambda: self._set_mode("clean"))
@@ -563,6 +596,11 @@ class VocixApp:
         if changed and self._overlay is not None:
             self._overlay.show_temporary(t("settings.notice.saved"), "done")
 
+        listener = getattr(self, "_wakeword", None)
+        if old.input_device != new_config.input_device and listener is not None and listener.is_running:
+            listener.stop()
+            listener.start()
+
         # Zuletzt, damit „Lade Modell…“ nicht sofort von „Gespeichert“ verdeckt wird
         if whisper_target != list(whisper_active.values()):
             self._reload_stt(*whisper_target)
@@ -658,7 +696,10 @@ class VocixApp:
             self._overlay.show_temporary(t("overlay.wakeword_unavailable"), "error")
             return
         if self._wakeword is None:
-            self._wakeword = wakeword.WakeWordListener(on_detect=self._on_wakeword_triggered)
+            self._wakeword = wakeword.WakeWordListener(
+                on_detect=self._on_wakeword_triggered,
+                input_device=lambda: self._config.input_device,
+            )
         try:
             self._wakeword.start()
             self._overlay.show_temporary(t("overlay.wakeword_on"), "done")

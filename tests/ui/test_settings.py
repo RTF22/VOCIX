@@ -86,6 +86,29 @@ def test_input_language_follows_interface_by_default(root):
     assert (saved.language, saved.whisper_language) == ("en", "en")
 
 
+def test_microphone_can_be_selected(root, monkeypatch):
+    plugged = ["Mikrofon (WM8)"]
+    monkeypatch.setattr("vocix.ui.settings.devices.names", lambda: tuple(plugged))
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=received.append)
+    combo = dlg._device_combo
+    assert combo.get() == t("settings.device.windows_default")
+    plugged.append("Mikrofon (Headset)")  # bei offenem Dialog angesteckt
+    root.tk.call(combo.cget("postcommand"))
+    assert combo["values"] == (t("settings.device.windows_default"), "Mikrofon (WM8)", "Mikrofon (Headset)")
+    combo.set("Mikrofon (Headset)")
+    saved = _save(dlg, received)
+    assert saved.input_device == "Mikrofon (Headset)"
+
+    plugged.clear()  # abgesteckt: Die Auswahl bleibt trotzdem erhalten
+    dlg = SettingsDialog(root, config=saved, on_apply=received.append)
+    assert _save(dlg, received).input_device == "Mikrofon (Headset)"
+
+    dlg = SettingsDialog(root, config=saved, on_apply=received.append)
+    dlg._device_combo.set(t("settings.device.windows_default"))
+    assert _save(dlg, received).input_device == ""
+
+
 def test_unlisted_input_language_is_kept(root):
     """Whisper kann mehr Sprachen, einstellbar über VOCIX_WHISPER_LANGUAGE."""
     received = []

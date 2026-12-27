@@ -23,7 +23,8 @@ def test_config_load_reads_new_state_fields(tmp_path, monkeypatch):
         "rdp_mode": True,
         "silence_threshold": 0.02,
         "min_duration": 0.7,
-        "sample_rate": 16000,
+        "sample_rate": 44100,  # bis 1.5.2 einstellbar, wird ignoriert
+        "input_device": "Mikrofon (WM8)",
         "anthropic_api_key": "sk-ant-test",
         "anthropic_model": "claude-sonnet-4-6",
         "anthropic_timeout": 20.0,
@@ -42,6 +43,7 @@ def test_config_load_reads_new_state_fields(tmp_path, monkeypatch):
     assert config.overlay_display_seconds == 2.5
     assert config.rdp_mode is True
     assert config.silence_threshold == 0.02
+    assert config.input_device == "Mikrofon (WM8)"
     assert config.anthropic_api_key == "sk-ant-test"
     assert config.anthropic_model == "claude-sonnet-4-6"
     assert config.whisper_language_override == "fr"

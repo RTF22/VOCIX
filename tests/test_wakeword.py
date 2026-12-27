@@ -1,9 +1,13 @@
 """Tests für vocix.wakeword — Threshold/Cooldown ohne reale Audio-Hardware."""
 from __future__ import annotations
 
+import sys
 import threading
 import time
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 
 from vocix import wakeword
@@ -96,3 +100,26 @@ def test_stop_is_idempotent():
 def test_is_running_initial_false():
     listener = wakeword.WakeWordListener(on_detect=lambda: None)
     assert listener.is_running is False
+
+
+def test_listens_on_the_selected_microphone(monkeypatch):
+    opened, closed = [], []
+    stream = SimpleNamespace(read=lambda n: (np.zeros((n, 1), dtype=np.int16), False))
+
+    def open_input(device, **options):
+        opened.append((device, options["samplerate"]))
+        return stream
+
+    monkeypatch.setattr(wakeword, "AVAILABLE", True)
+    monkeypatch.setitem(sys.modules, "openwakeword", MagicMock())
+    monkeypatch.setitem(sys.modules, "openwakeword.model", SimpleNamespace(
+        Model=lambda **_k: SimpleNamespace(predict=lambda chunk: {"x": 0.9})))
+    monkeypatch.setattr("vocix.audio.devices.open_input", open_input)
+    monkeypatch.setattr("vocix.audio.devices.close_input", closed.append)
+    heard = threading.Event()
+    listener = wakeword.WakeWordListener(on_detect=heard.set, input_device=lambda: "Mikrofon (Headset)")
+    listener.start()
+    assert heard.wait(2)
+    listener.stop()
+    assert opened == [("Mikrofon (Headset)", 16000)]
+    assert closed == [stream]

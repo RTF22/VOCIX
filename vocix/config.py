@@ -190,7 +190,7 @@ class Config:
         return self.whisper_language_override or self.language
 
     # Audio
-    sample_rate: int = 16000
+    input_device: str = ""  # Name des Mikrofons, leer = Windows-Standard
     channels: int = 1
     silence_threshold: float = 0.01  # RMS unter diesem Wert = Stille
     min_duration: float = 0.5        # Mindestaufnahmelänge in Sekunden
@@ -335,9 +335,8 @@ class Config:
                 and config.paste_delay == RDP_PASTE_DELAY):
             config.clipboard_delay = cls.clipboard_delay
             config.paste_delay = cls.paste_delay
-        v = state.get("sample_rate")
-        if isinstance(v, int) and v > 0:
-            config.sample_rate = v
+        if isinstance(state.get("input_device"), str):
+            config.input_device = state["input_device"]
 
         # Anthropic
         for key in ("anthropic_api_key", "anthropic_model"):

@@ -68,6 +68,9 @@
   "overlay.ready": "VOCIX bereit",
   "overlay.mode_switched": "Modus: {name}",
   "overlay.recording": "Aufnahme…",
+  "overlay.recording_default_mic": "Aufnahme mit Standardmikrofon…",
+  "overlay.recording_limit": "Aufnahme nach {minutes} Minuten beendet",
+  "overlay.busy": "Noch beschäftigt — bitte kurz warten",
   "overlay.no_speech": "Keine Sprache erkannt",
   "overlay.transcribing": "Transkribiere…",
   "overlay.no_text": "Kein Text erkannt",
@@ -133,7 +136,7 @@
       "paste_delay": "Paste-Delay (s)",
       "silence_threshold": "Stille-Schwelle",
       "min_duration": "Mindestaufnahmedauer (s)",
-      "sample_rate": "Sample-Rate",
+      "input_device": "Mikrofon",
       "anthropic_model": "Anthropic-Modell-ID",
       "anthropic_timeout": "Anthropic-Timeout (s)"
     },
@@ -157,9 +160,9 @@
       "rdp_mode": "Verlängert Clipboard-/Paste-Delays für Remote-Desktop-Sitzungen.",
       "clipboard_delay": "Wartezeit nach dem Kopieren in die Zwischenablage. Bei RDP automatisch erhöht.",
       "paste_delay": "Wartezeit nach Strg+V bevor das Original-Clipboard wiederhergestellt wird.",
-      "silence_threshold": "RMS-Wert, unter dem Audio als Stille gilt. Höher = aggressiver schneiden.",
+      "silence_threshold": "Bleibt die ganze Aufnahme unter diesem Pegel, gilt sie als Stille und wird verworfen.",
       "min_duration": "Aufnahmen unter dieser Länge werden verworfen (verhindert Versehensauslöser).",
-      "sample_rate": "Whisper erwartet 16000 Hz — andere Werte sind experimentell.",
+      "input_device": "Mikrofon für die Aufnahme. „Windows-Standard“ folgt der Auswahl in den Windows-Soundeinstellungen.",
       "anthropic_model": "Claude-Modell für Business/Rage. Sonnet 5.6 ist Default.",
       "anthropic_timeout": "Maximale Wartezeit auf eine Antwort der Claude-API.",
       "test_button": "Sendet einen kurzen Ping an die Anthropic-API, um den Key zu prüfen.",
@@ -187,11 +190,7 @@
       },
       "silence_threshold": {
         "title": "Stille-Schwelle",
-        "body": "Bestimmt, ab welchem RMS-Pegel Audio als Stille gilt. Höhere Werte schneiden aggressiver. Standard 0.01 funktioniert in den meisten Umgebungen; in lauten Räumen ggf. erhöhen."
-      },
-      "sample_rate": {
-        "title": "Sample-Rate",
-        "body": "Whisper-Modelle wurden auf 16 kHz trainiert. Andere Sample-Rates werden intern resampled — nur ändern, wenn du genau weißt was du tust."
+        "body": "Bestimmt, ab welchem Pegel (RMS) Audio als Stille gilt. Entscheidend sind die lautesten 0,3 Sekunden der Aufnahme. Der Standard 0.01 passt in den meisten Umgebungen; in lauten Räumen ggf. erhöhen."
       },
       "anthropic_model": {
         "title": "Anthropic-Modell-ID",
@@ -232,6 +231,9 @@
     "notice": {
       "language_changed": "Sprache geändert — Dialog bitte schließen und neu öffnen, um die neuen Texte zu sehen.",
       "saved": "Einstellungen gespeichert"
+    },
+    "device": {
+      "windows_default": "Windows-Standard"
     },
     "lang": { "de": "Deutsch", "en": "Englisch", "follow_ui": "Wie Oberfläche" },
     "output": { "input_lang": "Wie Eingabesprache", "english": "Englisch" },

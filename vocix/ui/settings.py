@@ -19,6 +19,7 @@ from typing import Callable
 
 from vocix.config import INPUT_LANGUAGES, Config
 from vocix import i18n
+from vocix.audio import devices
 from vocix.hotkeys import HOTKEY_FIELDS, PTT_FIELD, HotkeyBindError, check_hotkey, hotkey_id
 from vocix.i18n import t
 from vocix.ui.scroll_frame import ScrollableFrame
@@ -475,6 +476,20 @@ class SettingsDialog:
         Tooltip(self._paste_spin, lambda: t("settings.tooltip.paste_delay"))
         row += 1
 
+        ttk.Label(frame, text=t("settings.field.input_device")).grid(row=row, column=0, sticky="w", pady=4)
+
+        def _choices() -> tuple[str, ...]:
+            return (t("settings.device.windows_default"), *devices.names())
+
+        # Bei jedem Aufklappen neu gelesen, falls gerade eines angesteckt wurde
+        self._device_combo = ttk.Combobox(
+            frame, state="readonly", values=_choices(),
+            postcommand=lambda: self._device_combo.configure(values=_choices()))
+        self._device_combo.set(self._draft.input_device or t("settings.device.windows_default"))
+        self._device_combo.grid(row=row, column=1, sticky="ew")
+        Tooltip(self._device_combo, lambda: t("settings.tooltip.input_device"))
+        row += 1
+
         ttk.Label(frame, text=t("settings.field.silence_threshold")).grid(row=row, column=0, sticky="w", pady=4)
         self._var_silence = tk.DoubleVar(value=self._draft.silence_threshold)
         scale = ttk.Scale(frame, from_=0.001, to=0.1, variable=self._var_silence,
@@ -516,21 +531,7 @@ class SettingsDialog:
             frame.columnconfigure(col, weight=1)
         row = 0
 
-        ttk.Label(frame, text=t("settings.field.sample_rate")).grid(row=row, column=0, sticky="w", pady=4)
-        self._var_sample_rate = tk.IntVar(value=self._draft.sample_rate)
-        cb = ttk.Combobox(frame, state="readonly", width=10, textvariable=self._var_sample_rate,
-                          values=(16000, 22050, 44100, 48000))
-        cb.grid(row=row, column=1, sticky="w")
-        cb.bind("<<ComboboxSelected>>",
-                lambda _e: setattr(self._draft, "sample_rate", int(self._var_sample_rate.get())))
-        Tooltip(cb, lambda: t("settings.tooltip.sample_rate"))
-        HelpButton(frame,
-                   title_provider=lambda: t("settings.help.sample_rate.title"),
-                   body_provider=lambda: t("settings.help.sample_rate.body")
-                   ).grid(row=row, column=2, padx=4)
-        row += 1
-
-        # Buttons (Reihe 4 vorgeschoben damit Anthropic darüber Platz hat)
+        # Buttons
         cfg_btn = ttk.Button(frame, text=t("settings.button.open_config_dir"),
                              command=lambda: os.startfile(self._config_dir()))
         cfg_btn.grid(row=row + 2, column=0, sticky="w", pady=(20, 4))
@@ -616,6 +617,8 @@ class SettingsDialog:
 
         d.language = self._var_ui_lang.get()
         d.whisper_language_override = self._selected_input_language()
+        device = self._device_combo.get()
+        d.input_device = "" if device == t("settings.device.windows_default") else device
         d.translate_to_english = (self._var_output_lang.get() == "english")
         d.whisper_model = self._var_whisper_model.get()
         d.whisper_acceleration = self._var_acceleration.get()
@@ -628,7 +631,6 @@ class SettingsDialog:
         d.log_file = self._var_log_file.get()
         d.log_level = self._var_log_level.get()
         d.rdp_mode = bool(self._var_rdp.get())
-        d.sample_rate = int(self._var_sample_rate.get())
 
         for var, attr in (
             (self._var_overlay, "overlay_display_seconds"),

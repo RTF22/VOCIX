@@ -49,11 +49,13 @@ class WakeWordListener:
         model: str = DEFAULT_MODEL,
         threshold: float = DEFAULT_THRESHOLD,
         cooldown: float = DEFAULT_COOLDOWN,
+        input_device: Callable[[], str] = lambda: "",
     ):
         self._on_detect = on_detect
         self._model_name = model
         self._threshold = float(threshold)
         self._cooldown = float(cooldown)
+        self._input_device = input_device  # bei jedem start() gelesen
         self._thread: threading.Thread | None = None
         self._running = threading.Event()
         self._lock = threading.Lock()
@@ -89,8 +91,8 @@ class WakeWordListener:
         # Lazy-Imports erst hier, damit Ladezeit & Fehler nur den Listener
         # treffen und nicht die App-Initialisierung.
         try:
-            import sounddevice as sd
             from openwakeword.model import Model
+            from vocix.audio import devices
         except Exception as e:
             logger.error("Wake-word dependencies missing: %s", e)
             self._running.clear()
@@ -105,12 +107,14 @@ class WakeWordListener:
             return
 
         try:
-            with sd.InputStream(
+            stream = devices.open_input(
+                self._input_device(),
                 samplerate=SAMPLE_RATE,
                 channels=1,
                 dtype="int16",
                 blocksize=CHUNK_SAMPLES,
-            ) as stream:
+            )
+            try:
                 while self._running.is_set():
                     audio, _overflow = stream.read(CHUNK_SAMPLES)
                     if not self._running.is_set():
@@ -122,6 +126,8 @@ class WakeWordListener:
                         logger.warning("Wake-word predict() failed: %s", e)
                         continue
                     self._handle_scores(scores)
+            finally:
+                devices.close_input(stream)
         except Exception as e:
             logger.error("Wake-word stream error: %s", e, exc_info=True)
         finally:

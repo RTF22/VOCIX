@@ -68,6 +68,9 @@
   "overlay.ready": "VOCIX ready",
   "overlay.mode_switched": "Mode: {name}",
   "overlay.recording": "Recording…",
+  "overlay.recording_default_mic": "Recording with default microphone…",
+  "overlay.recording_limit": "Recording stopped after {minutes} minutes",
+  "overlay.busy": "Still busy — please wait a moment",
   "overlay.no_speech": "No speech detected",
   "overlay.transcribing": "Transcribing…",
   "overlay.no_text": "No text recognised",
@@ -133,7 +136,7 @@
       "paste_delay": "Paste delay (s)",
       "silence_threshold": "Silence threshold",
       "min_duration": "Minimum recording duration (s)",
-      "sample_rate": "Sample rate",
+      "input_device": "Microphone",
       "anthropic_model": "Anthropic model ID",
       "anthropic_timeout": "Anthropic timeout (s)"
     },
@@ -157,9 +160,9 @@
       "rdp_mode": "Extends clipboard and paste delays for remote desktop sessions.",
       "clipboard_delay": "Wait time after copying to clipboard. Auto-increased in RDP mode.",
       "paste_delay": "Wait time after Ctrl+V before the original clipboard is restored.",
-      "silence_threshold": "RMS value below which audio counts as silence. Higher = trim more aggressively.",
+      "silence_threshold": "If the whole recording stays below this level, it counts as silence and is discarded.",
       "min_duration": "Recordings shorter than this are discarded (prevents accidental triggers).",
-      "sample_rate": "Whisper expects 16000 Hz — other values are experimental.",
+      "input_device": "Microphone used for recording. “Windows default” follows the choice in the Windows sound settings.",
       "anthropic_model": "Claude model used for Business/Rage. Sonnet 5.6 is default.",
       "anthropic_timeout": "Maximum wait time for an Anthropic API response.",
       "test_button": "Sends a short ping to the Anthropic API to check the key.",
@@ -187,11 +190,7 @@
       },
       "silence_threshold": {
         "title": "Silence threshold",
-        "body": "Determines the RMS level at which audio counts as silence. Higher values trim more aggressively. Default 0.01 works in most environments; raise it in noisy rooms."
-      },
-      "sample_rate": {
-        "title": "Sample rate",
-        "body": "Whisper models are trained at 16 kHz. Other sample rates get resampled internally — only change this if you know exactly what you're doing."
+        "body": "Determines the level (RMS) below which audio counts as silence. What matters are the loudest 0.3 seconds of the recording. The default 0.01 works in most environments; raise it in noisy rooms."
       },
       "anthropic_model": {
         "title": "Anthropic model ID",
@@ -232,6 +231,9 @@
     "notice": {
       "language_changed": "Language changed — please close and reopen the dialog to see the new text.",
       "saved": "Settings saved"
+    },
+    "device": {
+      "windows_default": "Windows default"
     },
     "lang": { "de": "German", "en": "English", "follow_ui": "Same as interface" },
     "output": { "input_lang": "Same as input", "english": "English" },

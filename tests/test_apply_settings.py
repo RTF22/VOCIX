@@ -147,3 +147,13 @@ def test_apply_settings_skips_reload_when_unchanged(tmp_path, monkeypatch):
 
     app._reload_stt.assert_not_called()
     app._rebind_hotkeys.assert_not_called()
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_new_microphone_applies_to_wakeword(tmp_path, monkeypatch, running):
+    monkeypatch.setattr("vocix.config.STATE_FILE", tmp_path / "state.json")
+    app = _make_app(Config(language="de"))
+    app._wakeword = MagicMock(is_running=running)
+    app.apply_settings(replace(app._config, input_device="Mikrofon (Headset)"))
+    assert json.loads((tmp_path / "state.json").read_text())["input_device"] == "Mikrofon (Headset)"
+    assert [c[0] for c in app._wakeword.method_calls] == (["stop", "start"] if running else [])
