@@ -86,6 +86,7 @@
   "overlay.model_load_failed_active": "Modellwechsel fehlgeschlagen — '{active}' bleibt aktiv",
   "overlay.model_reload_busy": "Modellwechsel läuft bereits",
   "overlay.gpu_unavailable": "GPU nicht verfügbar — nutze CPU",
+  "overlay.hotkey_replaced": "{field}: „{value}“ ist ungültig — nutze „{replacement}“",
 
   "error.mic_unavailable": "Mikrofon nicht verfügbar. Bitte prüfe die Audioeinstellungen.",
   "error.clipboard_nontext": "Zwischenablage enthält Nicht-Text-Inhalt (z.B. Bild oder Datei). Dieser wird durch die Einfügung überschrieben und nicht wiederhergestellt.",
@@ -203,8 +204,12 @@
       "api_locked": "API-Key in Basics setzen, um Claude-Optionen freizuschalten."
     },
     "error": {
-      "duplicate_hotkey": "Dieser Hotkey ist bereits belegt.",
-      "ptt_combo_not_allowed": "Push-to-Talk benötigt eine Einzeltaste.",
+      "duplicate_hotkey": "„{value}“ ist bereits belegt.",
+      "ptt_combo_not_allowed": "„{value}“ geht nicht, Push-to-Talk benötigt eine Einzeltaste.",
+      "hotkey_empty": "Bitte einen Hotkey angeben.",
+      "hotkey_unknown": "„{value}“ ist kein gültiger Hotkey.",
+      "hotkey_sequence": "„{value}“ geht nicht, mehrstufige Hotkeys werden nicht unterstützt (Komma-Taste: „comma“).",
+      "hotkey_bind_failed": "Hotkeys konnten nicht aktiviert werden, nichts wurde gespeichert: {detail}",
       "path_missing": "Pfad existiert nicht."
     },
     "confirm": {

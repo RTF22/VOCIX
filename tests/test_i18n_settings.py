@@ -36,6 +36,9 @@ REQUIRED_KEYS = [
     "settings.status.api_locked",
     "settings.error.duplicate_hotkey", "settings.error.ptt_combo_not_allowed",
     "settings.error.path_missing", "settings.confirm.factory_reset",
+    "settings.error.hotkey_empty", "settings.error.hotkey_unknown",
+    "settings.error.hotkey_sequence", "settings.error.hotkey_bind_failed",
+    "settings.field.hotkey_mode_d", "overlay.hotkey_replaced",
     "settings.lang.de", "settings.lang.en", "settings.lang.other",
     "settings.output.input_lang", "settings.output.english",
     "settings.modifier.none", "settings.modifier.ctrl", "settings.modifier.ctrl_shift",
@@ -69,3 +72,16 @@ def test_en_has_all_settings_keys():
     keys = _load("en.json")
     missing = [k for k in REQUIRED_KEYS if k not in keys]
     assert not missing, f"Missing in en.json: {missing}"
+
+
+def test_hotkey_messages_have_same_placeholders():
+    """Meldungen nennen in beiden Sprachen dieselben Werte ({value}, …)."""
+    from string import Formatter
+    from vocix.i18n import _load_file, _lookup
+
+    de, en = _load_file("de"), _load_file("en")
+    for key in (k for k in REQUIRED_KEYS if "error.hotkey_" in k or "ptt_combo" in k
+                or k == "overlay.hotkey_replaced"):
+        names = [{f for _, f, _, _ in Formatter().parse(_lookup(d, key)) if f} for d in (de, en)]
+        assert names[0] == names[1], key
+        assert names[0] or key.endswith("hotkey_empty"), key

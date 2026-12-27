@@ -37,6 +37,7 @@ class StatusOverlay:
         self._meter_bar: int | None = None
         self._level_source: Callable[[], float] | None = None
         self._meter_active = False
+        self._message_id = 0  # nur im Tk-Thread gelesen/geschrieben
         self._about_window: tk.Toplevel | None = None
         self._stats_window: tk.Toplevel | None = None
         self._settings_dialog = None
@@ -65,6 +66,9 @@ class StatusOverlay:
             bg="#2c3e50",
             padx=16,
             pady=8,
+            # Fenster steht 300 px vor dem rechten Bildschirmrand — längere
+            # Meldungen umbrechen statt abschneiden.
+            wraplength=260,
         )
         self._label.pack()
 
@@ -103,6 +107,7 @@ class StatusOverlay:
 
         def _update():
             if self._label and self._root:
+                self._message_id += 1
                 self._label.configure(text=display, bg=color)
                 self._root.configure(bg=color)
                 if is_recording and self._level_source is not None:
@@ -151,14 +156,22 @@ class StatusOverlay:
 
         self._schedule(_hide)
 
-    def show_temporary(self, text: str, status: str = "done") -> None:
-        """Zeigt eine Nachricht und versteckt sie nach der konfigurierten Zeit."""
+    def show_temporary(self, text: str, status: str = "done", seconds: float | None = None) -> None:
+        """Zeigt eine Nachricht und versteckt sie nach `seconds` bzw. der
+        konfigurierten Zeit. Hat inzwischen eine neuere Meldung übernommen,
+        bleibt diese stehen."""
         self.show(text, status)
-        delay_ms = int(self._config.overlay_display_seconds * 1000)
+        delay_ms = int((seconds or self._config.overlay_display_seconds) * 1000)
 
         def _hide_later():
+            message_id = self._message_id
+
+            def _hide_if_current():
+                if self._message_id == message_id:
+                    self.hide()
+
             if self._root:
-                self._root.after(delay_ms, self.hide)
+                self._root.after(delay_ms, _hide_if_current)
 
         self._schedule(_hide_later)
 

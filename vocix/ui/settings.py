@@ -7,6 +7,7 @@ nach state.json ueber VocixApp.apply_settings, das die Reload-Schritte
 
 from __future__ import annotations
 
+import copy
 import logging
 import tkinter as tk
 from dataclasses import replace
@@ -15,6 +16,7 @@ from typing import Callable
 
 from vocix.config import Config
 from vocix import i18n
+from vocix.hotkeys import HOTKEY_FIELDS, PTT_FIELD, HotkeyBindError, check_hotkey, hotkey_id
 from vocix.i18n import t
 from vocix.ui.scroll_frame import ScrollableFrame
 
@@ -73,7 +75,9 @@ class SettingsDialog:
         on_restart: Callable[[], None] | None = None,
     ):
         self._original = config
-        self._draft = replace(config)
+        # llm mitkopieren — sonst ändert der Draft das Dict der laufenden Config,
+        # auch wenn das Speichern scheitert.
+        self._draft = replace(config, llm=copy.deepcopy(config.llm))
         self._on_apply_cb = on_apply
         self._on_restart_cb = on_restart
 
@@ -128,7 +132,7 @@ class SettingsDialog:
         ttk.Button(btn_bar, text=t("settings.button.cancel"), command=self._on_cancel).pack(side="right", padx=4)
 
         self._error_var = tk.StringVar()
-        ttk.Label(self._win, textvariable=self._error_var, foreground="#c0392b").pack(
+        ttk.Label(self._win, textvariable=self._error_var, foreground="#c0392b", wraplength=600).pack(
             side="bottom", anchor="w", padx=12
         )
 
@@ -555,27 +559,32 @@ class SettingsDialog:
         if not messagebox.askyesno(t("settings.title"), t("settings.confirm.factory_reset")):
             return
         save_state({})
-        self._draft = replace(Config())
         messagebox.showinfo(t("settings.title"), t("settings.confirm.factory_reset_done"))
         self._on_cancel()
 
     def _validate(self) -> bool:
         self._error_var.set("")
-        if "+" in (self._draft.hotkey_record or ""):
-            self._error_var.set(t("settings.error.ptt_combo_not_allowed"))
-            return False
-        keys = [
-            self._draft.hotkey_record,
-            self._draft.hotkey_mode_a,
-            self._draft.hotkey_mode_b,
-            self._draft.hotkey_mode_c,
-            self._draft.hotkey_mode_d,
-        ]
-        non_empty = [k for k in keys if k]
-        if len(set(non_empty)) != len(non_empty):
-            self._error_var.set(t("settings.error.duplicate_hotkey"))
+        problem = self._find_hotkey_problem()
+        if problem is not None:
+            attr, key = problem
+            self._error_var.set(
+                f"{t(f'settings.field.{attr}')}: {t(key, value=getattr(self._draft, attr))}")
             return False
         return True
+
+    def _find_hotkey_problem(self) -> tuple[str, str] | None:
+        """Erstes Hotkey-Feld, das nicht gebunden werden kann oder doppelt ist,
+        mit dem Übersetzungs-Key der Meldung."""
+        seen = set()
+        for attr in HOTKEY_FIELDS:
+            value = getattr(self._draft, attr)
+            key = check_hotkey(value, allow_combos=attr != PTT_FIELD)
+            if key is not None:
+                return attr, key
+            if hotkey_id(value) in seen:
+                return attr, "settings.error.duplicate_hotkey"
+            seen.add(hotkey_id(value))
+        return None
 
     def _commit_vars_to_draft(self) -> None:
         """Übernimmt ALLE UI-Variablen in den Draft — unabhängig davon, ob das
@@ -628,7 +637,11 @@ class SettingsDialog:
         if not self._validate():
             return
         self._persist_llm_draft()
-        restart_needed = bool(self._on_apply_cb(replace(self._draft)))
+        try:
+            restart_needed = bool(self._on_apply_cb(replace(self._draft)))
+        except HotkeyBindError as e:
+            self._error_var.set(t("settings.error.hotkey_bind_failed", detail=str(e)))
+            return
         if restart_needed and self._on_restart_cb is not None:
             from tkinter import messagebox
             do_restart = messagebox.askyesno(

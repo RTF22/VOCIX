@@ -86,6 +86,7 @@
   "overlay.model_load_failed_active": "Model switch failed — '{active}' stays active",
   "overlay.model_reload_busy": "Model switch already in progress",
   "overlay.gpu_unavailable": "GPU unavailable — using CPU",
+  "overlay.hotkey_replaced": "{field}: “{value}” is invalid — using “{replacement}”",
 
   "error.mic_unavailable": "Microphone unavailable. Please check your audio settings.",
   "error.clipboard_nontext": "Clipboard contains non-text content (e.g. an image or file). It will be overwritten by the insertion and cannot be restored.",
@@ -203,8 +204,12 @@
       "api_locked": "Set API key in Basics to unlock Claude options."
     },
     "error": {
-      "duplicate_hotkey": "This hotkey is already in use.",
-      "ptt_combo_not_allowed": "Push-to-talk requires a single key.",
+      "duplicate_hotkey": "“{value}” is already in use.",
+      "ptt_combo_not_allowed": "“{value}” won't work, push-to-talk requires a single key.",
+      "hotkey_empty": "Please enter a hotkey.",
+      "hotkey_unknown": "“{value}” is not a valid hotkey.",
+      "hotkey_sequence": "“{value}” won't work, multi-step hotkeys are not supported (comma key: “comma”).",
+      "hotkey_bind_failed": "Could not activate the hotkeys, nothing was saved: {detail}",
       "path_missing": "Path does not exist."
     },
     "confirm": {

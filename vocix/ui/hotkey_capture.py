@@ -10,12 +10,14 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Callable
 
+from vocix.hotkeys import check_hotkey
 from vocix.i18n import t
 
 
 _MODIFIER_KEYSYMS = {
     "Control_L", "Control_R", "Shift_L", "Shift_R",
     "Alt_L", "Alt_R", "Meta_L", "Meta_R", "Super_L", "Super_R",
+    "Win_L", "Win_R",
 }
 
 _KEYSYM_MAP = {
@@ -29,12 +31,28 @@ _KEYSYM_MAP = {
     "Return": "enter", "BackSpace": "backspace", "Tab": "tab",
     "space": "space",
     "App": "apps",
+    "minus": "-",  # diesen Tk-Namen kennt `keyboard` nicht
 }
+
+# Ziffernblock: Ziffern und Navigationstasten („KP_1", „KP_End") heißen ohne
+# Präfix wie ihre normalen Gegenstücke, nur diese Tasten nicht.
+_KEYPAD_MAP = {
+    "KP_Add": "plus", "KP_Subtract": "-", "KP_Multiply": "*", "KP_Divide": "/",
+    "KP_Decimal": "decimal", "KP_Separator": "decimal",
+    "KP_Enter": "enter", "KP_Begin": "clear",
+}
+
+# Bits in event.state unter Windows. 0x0008 (Mod1) ist dort NumLock, nicht Alt.
+_STATE_SHIFT, _STATE_CTRL, _STATE_ALT = 0x0001, 0x0004, 0x20000
 
 
 def keysym_to_hotkey(keysym: str, modifiers: set[str]) -> str | None:
     if keysym in _MODIFIER_KEYSYMS:
         return None
+    if keysym in _KEYPAD_MAP:
+        keysym = _KEYPAD_MAP[keysym]
+    elif keysym.startswith("KP_"):
+        keysym = keysym[3:]
     if keysym.startswith("F") and keysym[1:].isdigit():
         key = keysym.lower()
     elif keysym in _KEYSYM_MAP:
@@ -79,7 +97,8 @@ class HotkeyCaptureDialog:
         ttk.Label(self._win, text=t("settings.capture.cancel_hint"), foreground="#666").pack()
 
         self._error_var = tk.StringVar()
-        ttk.Label(self._win, textvariable=self._error_var, foreground="#c0392b").pack(pady=(8, 0))
+        ttk.Label(self._win, textvariable=self._error_var, foreground="#c0392b",
+                  wraplength=340, justify="center").pack(pady=(8, 0))
 
         self._win.bind("<Key>", self._on_key)
         self._win.bind("<Escape>", lambda _e: self._finish(None))
@@ -89,19 +108,20 @@ class HotkeyCaptureDialog:
         if event.keysym == "Escape":
             return
         modifiers: set[str] = set()
-        if event.state & 0x0004:
+        if event.state & _STATE_CTRL:
             modifiers.add("ctrl")
-        if event.state & 0x0001:
+        if event.state & _STATE_SHIFT:
             modifiers.add("shift")
-        if event.state & 0x0008 or event.state & 0x0080:
+        if event.state & _STATE_ALT:
             modifiers.add("alt")
 
         hk = keysym_to_hotkey(event.keysym, modifiers)
         if hk is None:
             return
 
-        if not self._allow_combos and "+" in hk:
-            self._error_var.set(t("settings.error.ptt_combo_not_allowed"))
+        problem = check_hotkey(hk, allow_combos=self._allow_combos)
+        if problem is not None:
+            self._error_var.set(t(problem, value=hk))
             return
 
         self._finish(hk)

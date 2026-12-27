@@ -4,6 +4,7 @@ from dataclasses import replace
 import pytest
 
 from vocix.config import Config
+from vocix.i18n import t
 from vocix.ui.settings import SettingsDialog
 
 
@@ -156,6 +157,66 @@ def test_ptt_combo_blocks_save(root):
     dlg._on_save()
     assert received == []
     dlg.destroy()
+
+
+@pytest.mark.parametrize("attr, value", [
+    ("hotkey_mode_a", "strg+umschalt+foo"),
+    ("hotkey_mode_a", ""),
+    ("hotkey_mode_a", "ctrl+k, ctrl+c"),
+    ("hotkey_record", "foo"),
+    ("hotkey_record", ""),
+    ("hotkey_record", "ctrl+f9"),
+])
+def test_invalid_hotkey_blocks_save_and_names_field(root, attr, value):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=lambda c: received.append(c))
+    dlg._hotkey_vars[attr].set(value)
+    dlg._on_save()
+    assert received == []
+    assert t(f"settings.field.{attr}") in dlg._error_var.get()
+    assert value in dlg._error_var.get()
+    assert dlg._win.winfo_exists()
+    dlg.destroy()
+
+
+def test_duplicate_hotkey_in_other_spelling_blocks_save(root):
+    received = []
+    dlg = SettingsDialog(root, config=Config(language="de"), on_apply=lambda c: received.append(c))
+    dlg._hotkey_vars["hotkey_mode_a"].set("Shift+Ctrl+2")  # hotkey_mode_b: ctrl+shift+2
+    dlg._on_save()
+    assert received == []
+    assert "ctrl+shift+2" in dlg._error_var.get()
+    dlg.destroy()
+
+
+def test_failed_binding_is_shown_and_dialog_stays_open(root):
+    from vocix.hotkeys import HotkeyBindError
+
+    def apply(_config):
+        raise HotkeyBindError("Hook abgelehnt")
+
+    config = Config(language="de")
+    dlg = SettingsDialog(root, config=config, on_apply=apply)
+    dlg._on_save()
+    assert "Hook abgelehnt" in dlg._error_var.get()
+    assert dlg._win.winfo_exists()
+    # Der Dialog darf die laufende Config auch über das llm-Dict nicht verändern
+    assert config.llm == {}
+    dlg.destroy()
+
+
+def test_factory_reset_works_with_invalid_ptt_in_env(root, tmp_path, monkeypatch):
+    state_file = tmp_path / "state.json"
+    state_file.write_text('{"language": "en"}')
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+    monkeypatch.setattr("vocix.config.APP_DIR", tmp_path)
+    monkeypatch.setenv("VOCIX_HOTKEY_RECORD", "ctrl+shift+space")
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **k: True)
+    done = []
+    monkeypatch.setattr("tkinter.messagebox.showinfo", lambda *a, **k: done.append(a))
+    dlg = SettingsDialog(root, config=Config(language="de", hotkey_record="pause"), on_apply=lambda c: None)
+    dlg._on_factory_reset()
+    assert len(done) == 1
 
 
 def test_save_commits_typed_spinbox_value_to_draft(root):

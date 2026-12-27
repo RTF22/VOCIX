@@ -21,6 +21,7 @@ from vocix import __version__, i18n, single_instance, updater
 from vocix.audio.recorder import AudioRecorder
 from vocix.config import Config, load_state, update_state
 from vocix.history import History
+from vocix.hotkeys import HOTKEY_FIELDS, HotkeyBindError
 from vocix.i18n import t
 from vocix.output.injector import TextInjector
 from vocix.snippets import SnippetExpander
@@ -99,6 +100,9 @@ class VocixApp:
         logger.info("VOCIX v%s starting...", __version__)
         logger.info("Log level: %s | Log file: %s", self._config.log_level, self._config.log_file)
         logger.info("Hotkey (PTT): %s", self._config.hotkey_record)
+        for r in self._config.replaced_hotkeys:
+            logger.warning("Invalid hotkey %s=%r from %s, using %r instead",
+                           r.field, r.value, r.source, r.replacement)
         logger.info("Default mode: %s", self._config.default_mode)
         logger.info("API key: %s", "set" if self._config.anthropic_api_key else "NOT set (modes B/C fall back to A)")
         if self._config.rdp_mode:
@@ -176,6 +180,7 @@ class VocixApp:
 
         self._overlay.show_temporary(t("overlay.ready"), "done")
         self._maybe_show_llm_migration_hint()
+        self._report_replaced_hotkeys()
         logger.info("VOCIX ready — mode: %s | language: %s",
                     self._current_mode, self._config.language)
 
@@ -396,47 +401,89 @@ class VocixApp:
             with self._state_lock:
                 self._processing = False
 
-    def _register_hotkeys(self) -> None:
+    def _register_hotkeys(self, config: Config | None = None) -> None:
+        config = config if config is not None else self._config
         # Push-to-Talk: Einzeltaste via on_press_key/on_release_key. Kombos
         # werden bereits in Config.__post_init__ abgelehnt (ADR 004).
-        record_key = self._config.hotkey_record
+        record_key = config.hotkey_record
         keyboard.on_press_key(record_key, lambda e: self._on_record_start(), suppress=False)
         keyboard.on_release_key(record_key, lambda e: self._on_record_stop(), suppress=False)
 
         # Moduswechsel
-        keyboard.add_hotkey(self._config.hotkey_mode_a, lambda: self._set_mode("clean"))
-        keyboard.add_hotkey(self._config.hotkey_mode_b, lambda: self._set_mode("business"))
-        keyboard.add_hotkey(self._config.hotkey_mode_c, lambda: self._set_mode("rage"))
-        keyboard.add_hotkey(self._config.hotkey_mode_d, lambda: self._set_mode("latex"))
+        keyboard.add_hotkey(config.hotkey_mode_a, lambda: self._set_mode("clean"))
+        keyboard.add_hotkey(config.hotkey_mode_b, lambda: self._set_mode("business"))
+        keyboard.add_hotkey(config.hotkey_mode_c, lambda: self._set_mode("rage"))
+        keyboard.add_hotkey(config.hotkey_mode_d, lambda: self._set_mode("latex"))
 
         logger.info("Hotkeys registered: '%s' (PTT), %s/%s/%s/%s (modes)",
                      record_key,
-                     self._config.hotkey_mode_a,
-                     self._config.hotkey_mode_b,
-                     self._config.hotkey_mode_c,
-                     self._config.hotkey_mode_d)
+                     config.hotkey_mode_a,
+                     config.hotkey_mode_b,
+                     config.hotkey_mode_c,
+                     config.hotkey_mode_d)
 
-    def _rebind_hotkeys(self) -> None:
-        """Hotkeys nach einer Settings-Änderung neu binden.
+    def _rebind_hotkeys(self, new_config: Config) -> None:
+        """Hotkeys auf den Stand von `new_config` umbinden.
 
         `keyboard.unhook_all()` wirft alle vorhandenen Bindings weg, danach
-        registriert `_register_hotkeys()` PTT- und Modus-Hotkeys aus der
-        aktuellen Config neu.
+        registriert `_register_hotkeys()` PTT- und Modus-Hotkeys neu. Scheitert
+        das, werden die Hotkeys der laufenden Config wiederhergestellt und
+        `HotkeyBindError` geworfen.
         """
         keyboard.unhook_all()
-        self._register_hotkeys()
+        try:
+            self._register_hotkeys(new_config)
+        except Exception as e:
+            logger.error("Binding new hotkeys failed, restoring previous ones: %s", e)
+            keyboard.unhook_all()
+            try:
+                self._register_hotkeys()
+            except Exception as restore_error:
+                logger.error("Restoring previous hotkeys failed: %s", restore_error)
+            raise HotkeyBindError(str(e)) from e
+
+    # Länger als normale Statusmeldungen: erscheint nur einmal und muss gelesen
+    # werden können.
+    _HOTKEY_NOTICE_SECONDS = 8.0
+
+    def _report_replaced_hotkeys(self) -> None:
+        """Meldet beim Laden ersetzte Hotkeys und korrigiert state.json.
+
+        Nur Werte aus state.json werden überschrieben, damit der Hinweis genau
+        einmal erscheint. Kam der Wert aus der Umgebung/.env, bleibt state.json
+        unberührt: Ein Eintrag dort hätte Vorrang und würde eine spätere
+        Korrektur der .env unwirksam machen.
+        """
+        replaced = self._config.replaced_hotkeys
+        if not replaced:
+            return
+        corrections = {r.field: r.replacement for r in replaced if r.from_state}
+        if corrections:
+            with update_state() as state:
+                state.update(corrections)
+        self._overlay.show_temporary(
+            "\n".join(
+                t("overlay.hotkey_replaced", field=t(f"settings.field.{r.field}"),
+                  value=r.value, replacement=r.replacement)
+                for r in replaced
+            ),
+            "error",
+            seconds=self._HOTKEY_NOTICE_SECONDS,
+        )
 
     # Felder, die nur beim Programmstart konsumiert werden (Log-Handler werden
     # einmalig angehängt) — Änderungen daran greifen erst nach einem Neustart.
     _RESTART_REQUIRED_FIELDS = ("log_level", "log_file")
-    _HOTKEY_FIELDS = ("hotkey_record", "hotkey_mode_a", "hotkey_mode_b",
-                      "hotkey_mode_c", "hotkey_mode_d")
     _INJECTOR_FIELDS = ("clipboard_delay", "paste_delay", "rdp_mode")
 
     def apply_settings(self, new_config) -> bool:
-        """Übernimmt einen neuen Config-Stand: persistieren, dann selektiv
-        Whisper neu laden, Hotkeys neu binden, Sprache umschalten, Injector
-        neu bauen, Tray refreshen — abhängig vom Diff zur alten Config.
+        """Übernimmt einen neuen Config-Stand: Hotkeys neu binden,
+        persistieren, dann selektiv Sprache umschalten, Whisper neu laden,
+        Injector neu bauen, Tray refreshen — abhängig vom Diff zur alten Config.
+
+        Die Hotkeys kommen zuerst, weil nur sie scheitern können: Bei
+        `HotkeyBindError` sind die alten wieder aktiv, Config und state.json
+        unverändert.
 
         Aktualisiert die *gemeinsame* Config-Instanz in-place (`update_from`),
         damit alle Komponenten, die eine Referenz halten, den neuen Stand live
@@ -445,6 +492,9 @@ class VocixApp:
         # Snapshot VOR der In-place-Mutation — sonst zeigt `old` bereits die
         # neuen Werte, weil es dieselbe Instanz wäre.
         old = replace(self._config)
+
+        if any(getattr(old, f) != getattr(new_config, f) for f in HOTKEY_FIELDS):
+            self._rebind_hotkeys(new_config)
 
         with update_state() as s:
             for field_name in self._STATE_PERSISTED_FIELDS:
@@ -474,9 +524,6 @@ class VocixApp:
             or old.whisper_acceleration != new_config.whisper_acceleration
             or old.whisper_model_dir != new_config.whisper_model_dir):
             self._reload_stt()
-
-        if any(getattr(old, f) != getattr(new_config, f) for f in self._HOTKEY_FIELDS):
-            self._rebind_hotkeys()
 
         # Injector cached clipboard_delay/paste_delay/rdp_mode im Konstruktor —
         # bei Änderung neu erzeugen, damit die neuen Werte greifen.

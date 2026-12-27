@@ -9,6 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from vocix import safe_json
+from vocix.hotkeys import DEFAULT_HOTKEYS, ReplacedHotkey, resolve_hotkeys
 from vocix.processing.providers import ProviderConfig
 
 logger = logging.getLogger(__name__)
@@ -167,12 +168,15 @@ class Config:
     min_duration: float = 0.5        # Mindestaufnahmelänge in Sekunden
 
     # Hotkeys (konfigurierbar via .env — Werte wie von der 'keyboard'-Library erwartet)
-    # Einzeltaste oder Kombination, z.B.: "pause", "scroll lock", "f7", "ctrl+shift+space"
-    hotkey_record: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_RECORD", "pause"))
-    hotkey_mode_a: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_A", "ctrl+shift+1"))
-    hotkey_mode_b: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_B", "ctrl+shift+2"))
-    hotkey_mode_c: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_C", "ctrl+shift+3"))
-    hotkey_mode_d: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_D", "ctrl+shift+l"))
+    # Aufnahme: Einzeltaste ("pause", "scroll lock", "f7"), Moduswechsel auch
+    # Kombinationen ("ctrl+shift+1"). Geprüft wird in load(), siehe hotkeys.py.
+    hotkey_record: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_RECORD", DEFAULT_HOTKEYS["hotkey_record"]))
+    hotkey_mode_a: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_A", DEFAULT_HOTKEYS["hotkey_mode_a"]))
+    hotkey_mode_b: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_B", DEFAULT_HOTKEYS["hotkey_mode_b"]))
+    hotkey_mode_c: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_C", DEFAULT_HOTKEYS["hotkey_mode_c"]))
+    hotkey_mode_d: str = field(default_factory=lambda: os.getenv("VOCIX_HOTKEY_MODE_D", DEFAULT_HOTKEYS["hotkey_mode_d"]))
+    # Beim Laden ersetzte ungültige Hotkeys — die App meldet sie beim Start.
+    replaced_hotkeys: list[ReplacedHotkey] = field(default_factory=list, init=False, repr=False, compare=False)
 
     # Modus: "clean", "business", "rage", "latex"
     default_mode: str = "clean"
@@ -250,11 +254,15 @@ class Config:
         path = Path(env_file) if env_file is not None else APP_DIR / ".env"
         if path.exists():
             load_dotenv(path)
-        config = cls()
         state = load_state()
         if _migrate_retired_models(state):
             with update_state() as stored_state:
                 _migrate_retired_models(stored_state)
+        # Hotkeys vor dem Konstruktor auflösen: ungültige Werte werden ersetzt,
+        # statt in __post_init__ (PTT-Kombination) den Start abzubrechen.
+        hotkeys, replaced = resolve_hotkeys(state)
+        config = cls(**hotkeys)
+        config.replaced_hotkeys = replaced
         stored = state.get("language")
         if stored in ("de", "en"):
             config.language = stored
@@ -266,12 +274,6 @@ class Config:
         stored_accel = state.get("whisper_acceleration")
         if stored_accel in ("auto", "gpu", "cpu"):
             config.whisper_acceleration = stored_accel
-
-        # Hotkeys
-        for key in ("hotkey_record", "hotkey_mode_a", "hotkey_mode_b", "hotkey_mode_c", "hotkey_mode_d"):
-            v = state.get(key)
-            if isinstance(v, str) and v.strip():
-                setattr(config, key, v)
 
         # Modus
         if state.get("default_mode") in ("clean", "business", "rage", "latex"):
