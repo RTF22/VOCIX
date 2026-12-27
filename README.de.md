@@ -38,9 +38,10 @@ Lokale Sprachdiktion-App für Windows 11 mit globalem Hotkey. Sprache aufnehmen,
 - **Lokale Verarbeitung** — Speech-to-Text läuft vollständig offline (faster-whisper)
 - **Konfigurierbares Whisper-Modell** — `tiny` / `base` / `small` (Standard) / `medium` / `large-v3` / `large-v3-turbo` zur Laufzeit über das Tray-Menü umschaltbar (größer = genauer, langsamer)
 - **Optionale NVIDIA-GPU-Beschleunigung** — erkennt CUDA automatisch, fällt sonst auf CPU zurück; im Tray-Menü umschaltbar (`Auto` / `GPU` / `CPU`). Nur in der Source-Installation verfügbar (das gepackte ZIP bleibt CPU-only)
-- **Mehrsprachige Oberfläche** (Deutsch / Englisch) — zur Laufzeit über das Tray-Menü umschaltbar, steuert auch die LLM-Prompts und die Sprache der Spracherkennung
+- **Mehrsprachige Oberfläche** (Deutsch / Englisch) — zur Laufzeit über das Tray-Menü umschaltbar, steuert auch die LLM-Prompts. Die Spracherkennung richtet sich danach, solange du in den Einstellungen keine eigene Eingabesprache wählst (12 zur Auswahl)
 - **Optionale Offline-Übersetzung ins Englische** — Tray-Toggle: Deutsch oder eine der anderen in den Einstellungen wählbaren Whisper-Sprachen sprechen, und VOCIX fügt englischen Text an der Cursorposition ein. Läuft offline, kein API-Key nötig. Das Modell `large-v3-turbo` kann nicht übersetzen
 - **Konfigurierbare Hotkeys** im Einstellungsdialog oder via `.env`
+- **Mikrofonauswahl** — dem Windows-Standard folgen oder in den Einstellungen ein Gerät wählen. Später angesteckte Headsets funktionieren ohne Neustart
 - **RDP-Modus** für Remote-Desktop-Sessions
 - **Logfile** mit konfigurierbarem Log-Level
 - **Portable .exe** — kein Python nötig
@@ -144,7 +145,7 @@ VOCIX_LLM_OLLAMA_MODEL=llama3.1
 VOCIX_LLM_OLLAMA_TIMEOUT=30
 
 # --- App ------------------------------------------------------------------
-# Sprache — steuert UI, LLM-Prompts und Whisper-STT (de, en)
+# Sprache — steuert UI, LLM-Prompts und, falls nicht eigens gesetzt, Whisper-STT (de, en)
 # Tray-Auswahl (in state.json) überschreibt diesen Wert.
 VOCIX_LANGUAGE=de
 
@@ -192,7 +193,7 @@ Ohne konfigurierten Provider fallen Business und Rage auf Clean zurück, LaTeX f
 2. `Pause` gedrückt halten und sprechen
 3. Loslassen — der Text wird transkribiert, transformiert und automatisch eingefügt
 
-**Tray-Menü:** Rechtsklick auf das Tray-Icon → Moduswechsel, **Sprache / Language** (Deutsch / English — schaltet UI, LLM-Prompts und Whisper-STT), **Ins Englische übersetzen**, **Whisper-Modell** (`tiny` … `large-v3-turbo` zur Laufzeit), **Beschleunigung** (Auto / GPU / CPU — GPU ist ausgegraut, wenn kein CUDA erkannt wird), **Verlauf**, **Statistik…**, **Snippets bearbeiten…**, **Nach Updates suchen…**, **Einstellungen…**, **Info** (Version + Repo-Link), **Beenden**
+**Tray-Menü:** Rechtsklick auf das Tray-Icon → Moduswechsel, **Sprache / Language** (Deutsch / English — schaltet UI und LLM-Prompts, außerdem die Spracherkennung, solange keine eigene Eingabesprache gewählt ist), **Ins Englische übersetzen**, **Whisper-Modell** (`tiny` … `large-v3-turbo` zur Laufzeit), **Beschleunigung** (Auto / GPU / CPU — GPU ist ausgegraut, wenn kein CUDA erkannt wird), **Verlauf**, **Statistik…**, **Snippets bearbeiten…**, **Nach Updates suchen…**, **Einstellungen…**, **Info** (Version + Repo-Link), **Beenden**
 
 > Hinweis: Im Tray gewählte Werte für Sprache, Übersetzung, Whisper-Modell und Beschleunigung werden in `state.json` gespeichert und überschreiben die entsprechenden `.env`-Werte beim nächsten Start. Ein Moduswechsel gilt nur bis zum Beenden — den Startmodus legst du im Einstellungsdialog fest.
 
@@ -202,10 +203,12 @@ Ohne konfigurierten Provider fallen Business und Rage auf Clean zurück, LaTeX f
 |---|---|
 | SmartScreen: „Windows hat Ihren PC geschützt" beim ersten Start | Auf **Weitere Informationen → Trotzdem ausführen** klicken. Das Release ist nicht signiert. VOCIX ist Open Source, du kannst die .exe also auch selbst bauen (siehe oben). |
 | Kein Tray-Icon sichtbar | Versteckte Symbole in der Taskleiste prüfen (Pfeil nach oben) |
-| „VOCIX erfordert eine CPU mit AVX-Unterstützung" beim Start | Das Sprachmodell konnte nicht geladen werden. Beim ersten Start Internetverbindung prüfen und ob der Ordner `models/` beschreibbar ist. Bleibt die Meldung, ist die CPU wahrscheinlich älter als ~2012 und kann CTranslate2 nicht ausführen — dann läuft VOCIX auf dieser Maschine nicht. |
+| „VOCIX kann nicht starten" | Die Meldung nennt die Ursache: keine Internetverbindung für den ersten Modell-Download, ein nicht nutzbarer Modellordner oder eine CPU ohne AVX (älter als ~2012), auf der VOCIX nicht läuft. |
+| „Modell … nicht verfügbar — nutze …" beim Start | Das gewählte Whisper-Modell ließ sich nicht laden, deshalb nutzt VOCIX ein anderes, das schon auf dem Rechner liegt. Deine Wahl bleibt gespeichert und wird beim nächsten Start wieder versucht. |
 | Hotkey reagiert nicht | App als Administrator starten |
 | Laptop ohne `Pause`-Taste | Im Einstellungsdialog eine andere Taste wählen oder `VOCIX_HOTKEY_RECORD=scroll lock` (oder `f7`) in `.env` setzen |
-| „Mikrofon nicht verfügbar" | Mikrofon in Windows-Einstellungen prüfen, Zugriff erlauben |
+| „Mikrofon nicht verfügbar" | Mikrofon in Windows-Einstellungen prüfen, Zugriff erlauben oder unter Einstellungen → Erweitert ein anderes Mikrofon wählen |
+| Aufnahme endet von selbst | Eine Aufnahme endet spätestens nach 10 Minuten. Das bis dahin Gesprochene wird eingefügt. |
 | Business / Rage liefern nur das Clean-Ergebnis | Einstellungen → KI-Provider öffnen, mindestens einen Slot konfigurieren und „Test" drücken |
 | Whisper-Download schlägt fehl | Internetverbindung prüfen, Proxy/Firewall ggf. konfigurieren |
 | Text enthält falsche Zeichen | Sicherstellen, dass die Zielanwendung Ctrl+V / Einfügen unterstützt |
@@ -227,7 +230,9 @@ vocix/
 ├── updater.py           # Update-Prüfung und In-App-Update
 ├── wakeword.py          # Optionales Wake-Word (benötigt openwakeword)
 ├── single_instance.py   # Verhindert eine zweite laufende Instanz
-├── audio/recorder.py    # Mikrofon-Aufnahme (sounddevice)
+├── audio/
+│   ├── devices.py       # Mikrofonliste, Auswahl und Gerätewechsel
+│   └── recorder.py      # Mikrofon-Aufnahme (sounddevice)
 ├── stt/
 │   ├── base.py          # Abstrakte STT-Schnittstelle
 │   └── whisper_stt.py   # faster-whisper Implementierung

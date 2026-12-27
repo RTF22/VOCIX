@@ -38,9 +38,10 @@ Local voice dictation app for Windows 11 with a global hotkey. Capture speech, t
 - **Local processing** — speech-to-text runs fully offline (faster-whisper)
 - **Configurable Whisper model** — switch between `tiny` / `base` / `small` (default) / `medium` / `large-v3` / `large-v3-turbo` at runtime via the tray menu (larger = more accurate, slower)
 - **Optional NVIDIA GPU acceleration** — auto-detects CUDA when available, falls back to CPU; switchable in the tray menu (`Auto` / `GPU` / `CPU`). Source install only (the packaged ZIP stays CPU-only)
-- **Multilingual UI** (German / English) — switchable at runtime via the tray menu, also drives Claude prompts and the Whisper STT language
+- **Multilingual UI** (German / English) — switchable at runtime via the tray menu, also drives the LLM prompts. Speech recognition follows it unless you pick a separate input language in the settings (12 to choose from)
 - **Optional offline translation to English** — toggle in the tray menu: speak German, or one of the other Whisper languages you can pick in the settings, and VOCIX inserts English text at the cursor. Runs offline, no API key needed. The `large-v3-turbo` model cannot translate
 - **Configurable hotkeys** in the settings dialog or via `.env`
+- **Microphone selection** — follow the Windows default or pick a device in the settings. Headsets plugged in later work without a restart
 - **RDP mode** for Remote Desktop sessions
 - **Log file** with configurable log level
 - **Portable .exe** — no Python installation required
@@ -144,7 +145,7 @@ VOCIX_LLM_OLLAMA_MODEL=llama3.1
 VOCIX_LLM_OLLAMA_TIMEOUT=30
 
 # --- App ------------------------------------------------------------------
-# Language — controls UI, LLM prompts and Whisper STT (de, en)
+# Language — controls UI, LLM prompts and, unless set separately, Whisper STT (de, en)
 # The tray selection (stored in state.json) overrides this value.
 VOCIX_LANGUAGE=en
 
@@ -192,7 +193,7 @@ Without any configured provider, Business and Rage fall back to Clean, LaTeX ins
 2. Hold `Pause` and speak
 3. Release — the text is transcribed, transformed and automatically inserted
 
-**Tray menu:** right-click the tray icon → mode switch, **Language / Sprache** (English / Deutsch — switches UI, LLM prompts and Whisper STT), **Translate to English**, **Whisper model** (`tiny` … `large-v3-turbo` at runtime), **Acceleration** (Auto / GPU / CPU — GPU greyed out when no CUDA detected), **History**, **Statistics…**, **Edit snippets…**, **Check for updates…**, **Settings…**, **About** (version + repo link), **Quit**
+**Tray menu:** right-click the tray icon → mode switch, **Language / Sprache** (English / Deutsch — switches UI and LLM prompts, and speech recognition as long as no separate input language is set), **Translate to English**, **Whisper model** (`tiny` … `large-v3-turbo` at runtime), **Acceleration** (Auto / GPU / CPU — GPU greyed out when no CUDA detected), **History**, **Statistics…**, **Edit snippets…**, **Check for updates…**, **Settings…**, **About** (version + repo link), **Quit**
 
 > Note: language, translation, Whisper model and acceleration chosen in the tray menu are stored in `state.json` and override the corresponding `.env` values on next launch. A mode switch only lasts until you quit — set the start mode in the settings dialog.
 
@@ -202,10 +203,12 @@ Without any configured provider, Business and Rage fall back to Clean, LaTeX ins
 |---|---|
 | SmartScreen: "Windows protected your PC" on first launch | Click **More info → Run anyway**. The release is not code-signed. VOCIX is open source, so you can also build the .exe yourself (see above). |
 | Tray icon not visible | Check hidden icons in the taskbar (arrow pointing up) |
-| "VOCIX requires a CPU with AVX support" on startup | The speech model could not be loaded. On first start, check your internet connection and that the `models/` folder is writable. If the message stays, your CPU is probably older than ~2012 and cannot run CTranslate2 — VOCIX will not work on this machine. |
+| "VOCIX cannot start" | The message names the cause: no internet connection for the first model download, a model folder that cannot be used, or a CPU without AVX (older than ~2012), on which VOCIX cannot run. |
+| "Model … unavailable — using …" on startup | The chosen Whisper model could not be loaded, so VOCIX uses another one that is already on your computer. Your choice is kept and tried again on the next start. |
 | Hotkey doesn't respond | Run the app as administrator |
 | Laptop without a `Pause` key | Pick another key in the settings dialog, or set `VOCIX_HOTKEY_RECORD=scroll lock` (or `f7`) in `.env` |
-| "Microphone unavailable" | Check microphone permissions in Windows settings |
+| "Microphone unavailable" | Check microphone permissions in Windows settings, or pick another microphone in Settings → Advanced |
+| Recording stops by itself | A recording ends after 10 minutes at the latest. What you said up to then is inserted. |
 | Business / Rage only return Clean results | Open Settings → AI Provider, configure at least one slot and hit Test |
 | Whisper download fails | Check your internet connection; configure proxy/firewall if needed |
 | Text contains wrong characters | Make sure the target app supports Ctrl+V / paste |
@@ -227,7 +230,9 @@ vocix/
 ├── updater.py           # Update check and in-app update
 ├── wakeword.py          # Optional wake word (needs openwakeword)
 ├── single_instance.py   # Prevents a second running instance
-├── audio/recorder.py    # Microphone capture (sounddevice)
+├── audio/
+│   ├── devices.py       # Microphone list, selection and hot-plugging
+│   └── recorder.py      # Microphone capture (sounddevice)
 ├── stt/
 │   ├── base.py          # Abstract STT interface
 │   └── whisper_stt.py   # faster-whisper implementation
