@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -14,7 +15,9 @@ import pytest
 from vocix.config import Config
 from vocix.processing.business import BusinessProcessor
 from vocix.processing.latex import LatexProcessor
-from vocix.processing.providers import ModelNotFoundError, ProviderConfig, ProviderError
+from vocix.processing.providers import (
+    ModelNotFoundError, ProviderConfig, ProviderError, TruncatedResponseError,
+)
 from vocix.processing.providers.anthropic_provider import AnthropicProvider
 from vocix.processing.rage import RageProcessor
 
@@ -39,12 +42,14 @@ def _not_found(model: str) -> dict:
 
 @pytest.fixture
 def api(monkeypatch, tmp_path):
-    """Fake-Server: `api.reply` = (Status, JSON), `api.requests` = empfangene Bodies."""
+    """Fake-Server: `api.reply` = (Status, JSON), `api.requests` = empfangene Bodies,
+    `api.delay` = Sekunden bis zur Antwort."""
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             length = int(self.headers["Content-Length"])
             self.server.requests.append(json.loads(self.rfile.read(length)))
+            time.sleep(self.server.delay)
             status, payload = self.server.reply
             body = json.dumps(payload).encode("utf-8")
             self.send_response(status)
@@ -58,6 +63,7 @@ def api(monkeypatch, tmp_path):
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
     server.requests = []
+    server.delay = 0.0
     server.reply = (200, _message(THINKING, _text("Ergebnis")))
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.server_port}")
@@ -168,3 +174,27 @@ def test_dialog_ping_names_missing_model(api):
             assert phrase in err[:80] and model in err[:80]
     finally:
         i18n.set_language(previous)
+
+
+def test_truncated_answer_raises(api):
+    api.reply = (200, _message(_text("Der Satz endet mitten im"), stop_reason="max_tokens"))
+    with pytest.raises(TruncatedResponseError):
+        _provider().complete(system="sys", user="hallo")
+
+
+def test_limit_grows_with_input(api):
+    """10.000 Zeichen brauchen grob 4000 Tokens Antwort, dazu Reserve fürs Denken."""
+    _provider().complete(system="sys", user="y" * 10_000)
+    assert 12_000 <= api.requests[0]["max_tokens"] <= 32_000
+
+
+def test_limit_stays_below_model_maximum(api):
+    _provider().complete(system="sys", user="y" * 200_000)
+    assert api.requests[0]["max_tokens"] <= 64_000
+
+
+def test_long_dictation_gets_more_time(api):
+    api.delay = 0.6
+    provider = AnthropicProvider(ProviderConfig(kind="anthropic", api_key="sk-ant-fake",
+                                                model="claude-sonnet-5-6", timeout=0.3))
+    assert provider.complete(system="sys", user="y" * 15_000) == "Ergebnis"

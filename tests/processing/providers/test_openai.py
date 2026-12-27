@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from vocix.processing.providers import ProviderConfig, ProviderError
+from vocix.processing.providers import ProviderConfig, ProviderError, TruncatedResponseError
 from vocix.processing.providers.openai_provider import OpenAICompatibleProvider
 
 
@@ -88,3 +88,37 @@ def test_construct_omits_base_url_when_empty():
 def test_construct_without_key_raises():
     with pytest.raises(ProviderError):
         OpenAICompatibleProvider(_cfg(api_key=""))
+
+
+def test_no_token_limit_by_default():
+    """Ohne Angabe gilt das Maximum des Modells. Ein fester Wert schneidet lange
+    Diktate ab oder liegt bei kleinen Modellen über dem erlaubten Maximum."""
+    provider = OpenAICompatibleProvider(_cfg())
+    provider._client = MagicMock()
+    provider._client.chat.completions.create.return_value = _response("ok")
+
+    provider.complete(system="x", user="y")
+
+    assert "max_tokens" not in provider._client.chat.completions.create.call_args.kwargs
+
+
+def test_truncated_answer_raises():
+    provider = OpenAICompatibleProvider(_cfg())
+    provider._client = MagicMock()
+    response = _response("Der Satz endet mitten im")
+    response.choices[0].finish_reason = "length"
+    provider._client.chat.completions.create.return_value = response
+
+    with pytest.raises(TruncatedResponseError):
+        provider.complete(system="x", user="y")
+
+
+@pytest.mark.parametrize("chars,expected", [(300, 5.0), (1500, 5.0), (15000, 50.0)])
+def test_long_dictation_gets_more_time(chars, expected):
+    provider = OpenAICompatibleProvider(_cfg(timeout=5.0))
+    provider._client = MagicMock()
+    provider._client.chat.completions.create.return_value = _response("ok")
+
+    provider.complete(system="x", user="y" * chars)
+
+    assert provider._client.chat.completions.create.call_args.kwargs["timeout"] == expected

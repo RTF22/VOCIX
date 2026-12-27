@@ -26,6 +26,14 @@ class ModelNotFoundError(ProviderError):
         self.model = model
 
 
+class TruncatedResponseError(ProviderError):
+    """Die Antwort endete am Token-Limit und ist unvollständig."""
+
+
+# Rund 220 Wörter, etwa anderthalb Minuten Sprechzeit.
+_USUAL_CHARS = 1500
+
+
 @dataclass
 class ProviderConfig:
     """In-Memory-Repräsentation eines Provider-Slots aus state.json."""
@@ -34,6 +42,12 @@ class ProviderConfig:
     base_url: str = ""
     model: str = ""
     timeout: float = 15.0
+
+    def timeout_for(self, text: str) -> float:
+        """Wartezeit für diesen Text. Der eingestellte Wert gilt für übliche
+        Diktate; längere Texte bekommen im selben Verhältnis mehr, weil die
+        Antwort ungefähr so lang wird wie die Eingabe."""
+        return self.timeout * max(1.0, len(text) / _USUAL_CHARS)
 
 
 class LLMProvider(ABC):
@@ -44,10 +58,14 @@ class LLMProvider(ABC):
     """
 
     @abstractmethod
-    def complete(self, *, system: str, user: str, max_tokens: int = 1024) -> str:
+    def complete(self, *, system: str, user: str, max_tokens: int | None = None) -> str:
         """Sendet system+user an das Modell, liefert die Text-Completion.
 
+        Ohne `max_tokens` wählt der Provider ein Limit, in das die Antwort auf
+        `user` sicher passt.
+
         Raises:
+            TruncatedResponseError: Die Antwort endete am Token-Limit.
             ProviderError: bei jedem Fehler (Netz, Auth, Timeout, leerer Content).
         """
         ...

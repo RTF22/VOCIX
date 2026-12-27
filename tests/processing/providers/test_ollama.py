@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from vocix.processing.providers import ProviderConfig, ProviderError
+from vocix.processing.providers import ProviderConfig, ProviderError, TruncatedResponseError
 from vocix.processing.providers.ollama_provider import OllamaProvider
 
 
@@ -91,3 +91,33 @@ def test_construct_without_base_url_raises():
 def test_construct_without_model_raises():
     with pytest.raises(ProviderError):
         OllamaProvider(_cfg(model=""))
+
+
+def _sent(user: str, reply: dict | None = None) -> tuple[dict, float]:
+    """Gesendeter Request-Body und verwendeter Timeout."""
+    reply = reply or {"message": {"content": "ok"}, "done_reason": "stop"}
+    with patch("urllib.request.urlopen", return_value=_http_ok(reply)) as urlopen:
+        OllamaProvider(_cfg()).complete(system="x" * 1000, user=user)
+    return json.loads(urlopen.call_args.args[0].data), urlopen.call_args.kwargs["timeout"]
+
+
+@pytest.mark.parametrize("content", ["Der Satz endet mitten im", ""])
+def test_truncated_answer_raises(content):
+    """Auch ohne Text: Denkende Modelle können das Limit vorher aufbrauchen."""
+    with pytest.raises(TruncatedResponseError):
+        _sent("hi", {"message": {"content": content}, "done_reason": "length"})
+
+
+def test_short_dictation_keeps_context_size_of_server():
+    """Ein abweichendes num_ctx lädt das Modell neu — für kurze Texte unnötig."""
+    body, timeout = _sent("Hallo Welt")
+    assert "num_ctx" not in body["options"]
+    assert timeout == 5.0
+
+
+def test_long_dictation_fits_into_context_and_limit():
+    """10.000 Zeichen sind grob 4000 Tokens, Eingabe und Antwort je einmal."""
+    body, timeout = _sent("y" * 10_000)
+    assert body["options"]["num_predict"] >= 5000
+    assert body["options"]["num_ctx"] >= 9000
+    assert timeout > 30

@@ -42,12 +42,15 @@ def _ping_anthropic(api_key: str, model: str, timeout: float) -> tuple[bool, str
 
 def _ping_openai(api_key: str, base_url: str, model: str, timeout: float) -> tuple[bool, str]:
     try:
-        from vocix.processing.providers import ProviderConfig
+        from vocix.processing.providers import ProviderConfig, TruncatedResponseError
         from vocix.processing.providers.openai_provider import OpenAICompatibleProvider
         cfg = ProviderConfig(kind="openai", api_key=api_key, base_url=base_url,
                              model=model or "gpt-4o-mini", timeout=timeout)
         p = OpenAICompatibleProvider(cfg)
-        p.complete(system="ping", user="ok", max_tokens=1)
+        try:
+            p.complete(system="ping", user="ok", max_tokens=1)
+        except TruncatedResponseError:
+            pass  # bei einem Token erwartet, der Anbieter hat geantwortet
         return True, ""
     except Exception as e:
         return False, str(e)
@@ -55,11 +58,14 @@ def _ping_openai(api_key: str, base_url: str, model: str, timeout: float) -> tup
 
 def _ping_ollama(base_url: str, model: str, timeout: float) -> tuple[bool, str]:
     try:
-        from vocix.processing.providers import ProviderConfig
+        from vocix.processing.providers import ProviderConfig, TruncatedResponseError
         from vocix.processing.providers.ollama_provider import OllamaProvider
         cfg = ProviderConfig(kind="ollama", base_url=base_url, model=model, timeout=timeout)
         p = OllamaProvider(cfg)
-        p.complete(system="ping", user="ok", max_tokens=1)
+        try:
+            p.complete(system="ping", user="ok", max_tokens=1)
+        except TruncatedResponseError:
+            pass  # bei einem Token erwartet, der Anbieter hat geantwortet
         return True, ""
     except Exception as e:
         return False, str(e)
