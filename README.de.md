@@ -22,23 +22,25 @@ Lokale Sprachdiktion-App für Windows 11 mit globalem Hotkey. Sprache aufnehmen,
 ## Features
 
 - **Push-to-Talk** per globalem Hotkey (Standard: `Pause`)
-- **Drei Modi:**
+- **Vier Modi:**
   - **A — Clean:** Saubere Transkription, entfernt Füllwörter (äh, ähm, hm, ...), leichte Korrektur
   - **B — Business:** Wandelt Sprache in professionelle Geschäftssprache um (LLM-gestützt)
   - **C — Rage:** Deeskaliert aggressive Sprache in höfliche Formulierungen (LLM-gestützt)
-- **Multi-Provider-LLM für Modi B und C** — Backend frei wählbar im Einstellungsdialog: Anthropic Claude, jede OpenAI-kompatible API (OpenAI, Groq, OpenRouter, LM Studio, llama.cpp-Server, vLLM via `base_url`) oder lokale Ollama-Modelle. Per-Mode-Override (z. B. Business über Cloud-Claude, Rage über lokales Llama). Provider-Fehler fallen auf Clean-Modus zurück und zeigen einen orangenen Toast — kein stiller Fallback mehr.
+  - **L — LaTeX:** Schreibt gesprochene Mathematik als LaTeX (`$...$` / `$$...$$`) und lässt den übrigen Text unverändert (LLM-gestützt)
+- **Multi-Provider-LLM für Business, Rage und LaTeX** — Backend frei wählbar im Einstellungsdialog: Anthropic Claude, jede OpenAI-kompatible API (OpenAI, Groq, OpenRouter, LM Studio, llama.cpp-Server, vLLM via `base_url`) oder lokale Ollama-Modelle. Per-Mode-Override (z. B. Business über Cloud-Claude, Rage über lokales Llama). Fällt ein Provider aus, fügt VOCIX stattdessen das Clean-Ergebnis ein (LaTeX: die reine Transkription) und meldet das in Orange.
 - **Einstellungsdialog** im Tray-Menü — vier Tabs (Basics / Erweitert / Expert / KI-Provider) mit Test-Buttons, Hotkey-Capture und Validierung pro Modus. Änderungen folgen einem strikten Entwurfsmodell: nichts wird wirksam, bevor du **Speichern** drückst, **Abbrechen** verwirft alles. Fast jede Einstellung greift sofort; nur Log-Level / Log-Datei erfordern einen Neustart (es wird nachgefragt, und VOCIX startet sich bei Bestätigung selbst neu)
 - **System Tray** mit farbcodiertem Mikrofon-Icon und Moduswechsel
 - **Status-Overlay** mit Live-VU-Meter während der Aufnahme — sofortiges visuelles Feedback, dass das Mikrofon Pegel sieht
-- **Verlauf der letzten 20 Diktate** im Tray — Klick auf einen Eintrag fügt ihn erneut ein (rettet Text, wenn das Zielfenster gewechselt wurde)
+- **Verlauf der letzten 20 Diktate** — öffnet sich über das Tray-Menü als Textdatei, aus der du einen Text kopieren kannst, der im falschen Fenster gelandet ist
 - **Nutzungsstatistik** — Wörter pro Tag/Woche/Gesamt, geschätzte gesparte Tippzeit (200 Anschläge/Min), Verteilung über die Modi
 - **Snippet-Expansion** — eigene Kürzel (`/sig`, `/adr`, …) im Diktat werden vor dem Einfügen durch Volltext ersetzt; Whisper-Transkripte wie „Schrägstrich Sig" werden automatisch normalisiert
 - **Auto-Update aus dem Tray** — neue Releases werden im Hintergrund erkannt; ein Klick lädt das Win-x64-ZIP, prüft den SHA256 und tauscht die Dateien automatisch aus
 - **Lokale Verarbeitung** — Speech-to-Text läuft vollständig offline (faster-whisper)
 - **Konfigurierbares Whisper-Modell** — `tiny` / `base` / `small` (Standard) / `medium` / `large-v3` / `large-v3-turbo` zur Laufzeit über das Tray-Menü umschaltbar (größer = genauer, langsamer)
 - **Optionale NVIDIA-GPU-Beschleunigung** — erkennt CUDA automatisch, fällt sonst auf CPU zurück; im Tray-Menü umschaltbar (`Auto` / `GPU` / `CPU`). Nur in der Source-Installation verfügbar (das gepackte ZIP bleibt CPU-only)
-- **Optionale Offline-Übersetzung ins Englische** — Tray-Toggle: in einer der ~50 von Whisper unterstützten Sprachen sprechen und VOCIX fügt sauberen englischen Text an der Cursorposition ein, komplett offline (kein API-Key nötig)
-- **Konfigurierbare Hotkeys** via `.env`
+- **Mehrsprachige Oberfläche** (Deutsch / Englisch) — zur Laufzeit über das Tray-Menü umschaltbar, steuert auch die LLM-Prompts und die Sprache der Spracherkennung
+- **Optionale Offline-Übersetzung ins Englische** — Tray-Toggle: Deutsch oder eine der anderen in den Einstellungen wählbaren Whisper-Sprachen sprechen, und VOCIX fügt englischen Text an der Cursorposition ein. Läuft offline, kein API-Key nötig. Das Modell `large-v3-turbo` kann nicht übersetzen
+- **Konfigurierbare Hotkeys** im Einstellungsdialog oder via `.env`
 - **RDP-Modus** für Remote-Desktop-Sessions
 - **Logfile** mit konfigurierbarem Log-Level
 - **Portable .exe** — kein Python nötig
@@ -47,7 +49,7 @@ Lokale Sprachdiktion-App für Windows 11 mit globalem Hotkey. Sprache aufnehmen,
 
 - Windows 10/11
 - Mikrofon
-- Optional für Modus B und C: einer von
+- Optional für Business, Rage und LaTeX: einer von
   - [Anthropic API-Key](https://console.anthropic.com/), oder
   - OpenAI-kompatibler Endpoint (OpenAI, Groq, OpenRouter, LM Studio, llama.cpp-Server, vLLM …), oder
   - lokales [Ollama](https://ollama.com/) — kein API-Key nötig
@@ -101,6 +103,8 @@ diese Bibliotheken **nicht** — GPU ist opt-in für Source-Installationen.
 
 ### .exe selbst bauen
 
+Nutze dafür die virtuelle Umgebung aus Option D, sonst packt PyInstaller fremde Pakete von deinem System mit ein.
+
 ```bash
 pip install pyinstaller
 build_exe.bat
@@ -110,16 +114,18 @@ Ergebnis liegt in `dist\VOCIX\` — der gesamte Ordner ist portabel.
 
 ## Konfiguration
 
-Empfohlener Weg: **Einstellungsdialog** (Tray-Icon → Einstellungen…). Der Tab `KI-Provider` hat drei Slots — Anthropic, OpenAI-kompatibel und Ollama — jeweils mit eigenem Test-Button. Default wählen und optional pro Modus (Business / Rage) überschreiben. Nichts wird geschrieben, bevor du **Speichern** drückst — **Abbrechen** verwirft jede Änderung, auch Provider-Test-Ergebnisse.
+Empfohlener Weg: **Einstellungsdialog** (Tray-Icon → Einstellungen…). Der Tab `KI-Provider` hat drei Slots — Anthropic, OpenAI-kompatibel und Ollama — jeweils mit eigenem Test-Button. Default wählen und optional pro Modus (Business / Rage / LaTeX) überschreiben. Nichts wird geschrieben, bevor du **Speichern** drückst — **Abbrechen** verwirft jede Änderung, auch Provider-Test-Ergebnisse.
 
 Für Headless-Setups stehen alle Werte zusätzlich in der `.env` zur Verfügung:
 
 ```ini
-# --- LLM-Provider (Modus B und C) ----------------------------------------
-# Default-Provider und optionaler Per-Mode-Override.
-VOCIX_LLM_DEFAULT=anthropic            # anthropic | openai | ollama
-VOCIX_LLM_BUSINESS=                    # leer = Default verwenden
-VOCIX_LLM_RAGE=
+# --- LLM-Provider (Business, Rage, LaTeX) --------------------------------
+# Default-Provider: anthropic | openai | ollama
+VOCIX_LLM_DEFAULT=anthropic
+# Optionaler Override pro Modus
+# VOCIX_LLM_BUSINESS=ollama
+# VOCIX_LLM_RAGE=ollama
+# VOCIX_LLM_LATEX=ollama
 
 # Anthropic Claude
 VOCIX_LLM_ANTHROPIC_API_KEY=sk-ant-dein-key-hier
@@ -155,18 +161,21 @@ VOCIX_HOTKEY_RECORD=pause
 VOCIX_HOTKEY_MODE_A=ctrl+shift+1
 VOCIX_HOTKEY_MODE_B=ctrl+shift+2
 VOCIX_HOTKEY_MODE_C=ctrl+shift+3
+VOCIX_HOTKEY_MODE_D=ctrl+shift+l
 
 # Logging (DEBUG, INFO, WARNING, ERROR)
 VOCIX_LOG_LEVEL=INFO
 VOCIX_LOG_FILE=vocix.log
 
-# RDP-Modus (längere Clipboard-Delays)
-VOCIX_RDP_MODE=true
+# RDP-Modus (längere Clipboard-Delays) — nur für Remote-Desktop-Sitzungen
+# VOCIX_RDP_MODE=true
 ```
 
-Ohne konfigurierten Provider fallen Modus B und C automatisch auf Modus A (Clean) zurück. Konfigurationen aus VOCIX 1.3.x (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_TIMEOUT`) laufen unverändert weiter — einmal im neuen Tab speichern migriert sie.
+**`VOCIX_LLM_*`-Variablen haben Vorrang vor dem Einstellungsdialog.** Setze nur die, die du fest vorgeben willst: Ein Key oder Modell aus dem Dialog wirkt nicht, solange die passende Variable gesetzt ist.
 
-**Env-Priorität:** Variablen, die bereits in der Prozess-Umgebung gesetzt sind, überschreiben Werte aus der `.env` nicht (Standard-Verhalten von `python-dotenv`). Wer einen Wert temporär überschreiben möchte, exportiert ihn vor dem Start der App.
+Ohne konfigurierten Provider fallen Business und Rage auf Clean zurück, LaTeX fügt die reine Transkription ein. Ein vorhandener `ANTHROPIC_API_KEY` in der `.env` und von VOCIX 1.3.x gespeicherte Anthropic-Einstellungen funktionieren weiter — einmal im Einstellungsdialog speichern migriert sie.
+
+**Env-Priorität:** Variablen, die bereits in der Prozess-Umgebung gesetzt sind, werden von der `.env` nicht überschrieben (Standard-Verhalten von `python-dotenv`). Wer einen Wert temporär überschreiben möchte, exportiert ihn vor dem Start der App.
 
 ## Bedienung
 
@@ -176,27 +185,28 @@ Ohne konfigurierten Provider fallen Modus B und C automatisch auf Modus A (Clean
 | `Ctrl+Shift+1` | Modus A: Clean Transcription |
 | `Ctrl+Shift+2` | Modus B: Business Mode |
 | `Ctrl+Shift+3` | Modus C: Rage Mode |
+| `Ctrl+Shift+L` | Modus L: LaTeX Mode |
 
 **Ablauf:**
 1. Cursor in das Zielfeld setzen (z.B. E-Mail, Chat, Texteditor)
 2. `Pause` gedrückt halten und sprechen
 3. Loslassen — der Text wird transkribiert, transformiert und automatisch eingefügt
 
-**Tray-Menü:** Rechtsklick auf das Tray-Icon → Moduswechsel, **Sprache / Language** (Deutsch / English — schaltet UI, Claude-Prompts und Whisper-STT), **Whisper-Modell** (`tiny` … `large-v3-turbo` zur Laufzeit), **Beschleunigung** (Auto / GPU / CPU — GPU ist ausgegraut, wenn kein CUDA erkannt wird), **Info** (About + Repo-Link), **Beenden**
+**Tray-Menü:** Rechtsklick auf das Tray-Icon → Moduswechsel, **Sprache / Language** (Deutsch / English — schaltet UI, LLM-Prompts und Whisper-STT), **Ins Englische übersetzen**, **Whisper-Modell** (`tiny` … `large-v3-turbo` zur Laufzeit), **Beschleunigung** (Auto / GPU / CPU — GPU ist ausgegraut, wenn kein CUDA erkannt wird), **Verlauf**, **Statistik…**, **Snippets bearbeiten…**, **Nach Updates suchen…**, **Einstellungen…**, **Info** (Version + Repo-Link), **Beenden**
 
-> Hinweis: Tray-Auswahlen (Modus, Sprache, Whisper-Modell, Beschleunigung) werden in `state.json` persistiert und überschreiben die entsprechenden `.env`-Werte beim nächsten Start.
+> Hinweis: Im Tray gewählte Werte für Sprache, Übersetzung, Whisper-Modell und Beschleunigung werden in `state.json` gespeichert und überschreiben die entsprechenden `.env`-Werte beim nächsten Start. Ein Moduswechsel gilt nur bis zum Beenden — den Startmodus legst du im Einstellungsdialog fest.
 
 ## Fehlerbehebung
 
 | Problem | Lösung |
 |---|---|
-| SmartScreen: „Windows hat Ihren PC geschützt" beim ersten Start | Auf **Weitere Informationen → Trotzdem ausführen** klicken. VOCIX ist Open Source, das Release-ZIP ist aus `main` per `build_exe.bat` reproduzierbar. Code-Signatur wird in [#12](https://github.com/RTF22/VOCIX/issues/12) verfolgt. |
+| SmartScreen: „Windows hat Ihren PC geschützt" beim ersten Start | Auf **Weitere Informationen → Trotzdem ausführen** klicken. Das Release ist nicht signiert. VOCIX ist Open Source, du kannst die .exe also auch selbst bauen (siehe oben). |
 | Kein Tray-Icon sichtbar | Versteckte Symbole in der Taskleiste prüfen (Pfeil nach oben) |
-| „VOCIX erfordert eine CPU mit AVX-Unterstützung" beim Start | CPU ist älter als ~2012 und kann CTranslate2 nicht ausführen. VOCIX läuft auf dieser Maschine nicht. |
+| „VOCIX erfordert eine CPU mit AVX-Unterstützung" beim Start | Das Sprachmodell konnte nicht geladen werden. Beim ersten Start Internetverbindung prüfen und ob der Ordner `models/` beschreibbar ist. Bleibt die Meldung, ist die CPU wahrscheinlich älter als ~2012 und kann CTranslate2 nicht ausführen — dann läuft VOCIX auf dieser Maschine nicht. |
 | Hotkey reagiert nicht | App als Administrator starten |
-| Laptop ohne `Pause`-Taste | `VOCIX_HOTKEY_RECORD=scroll lock` (oder `f7`) in `.env` setzen |
+| Laptop ohne `Pause`-Taste | Im Einstellungsdialog eine andere Taste wählen oder `VOCIX_HOTKEY_RECORD=scroll lock` (oder `f7`) in `.env` setzen |
 | „Mikrofon nicht verfügbar" | Mikrofon in Windows-Einstellungen prüfen, Zugriff erlauben |
-| Modus B/C liefern nur Clean-Ergebnis | Einstellungen → KI-Provider öffnen, mindestens einen Slot konfigurieren und „Test" drücken |
+| Business / Rage liefern nur das Clean-Ergebnis | Einstellungen → KI-Provider öffnen, mindestens einen Slot konfigurieren und „Test" drücken |
 | Whisper-Download schlägt fehl | Internetverbindung prüfen, Proxy/Firewall ggf. konfigurieren |
 | Text enthält falsche Zeichen | Sicherstellen, dass die Zielanwendung Ctrl+V / Einfügen unterstützt |
 | RDP: Text wird nicht eingefügt | `VOCIX_RDP_MODE=true` in `.env` setzen |
@@ -207,6 +217,16 @@ Ohne konfigurierten Provider fallen Modus B und C automatisch auf Modus A (Clean
 vocix/
 ├── main.py              # Entry Point, Orchestrierung
 ├── config.py            # Einstellungen (.env, Pfade, Hotkeys)
+├── safe_json.py         # Sicheres Schreiben und Sicherungskopien (Einstellungen, Verlauf, Statistik)
+├── hotkeys.py           # Prüfung und Standardwerte der Hotkeys
+├── i18n.py              # Übersetzungen
+├── locales/             # JSON-Sprachdateien (de.json, en.json)
+├── history.py           # Letzte 20 Diktate
+├── stats.py             # Nutzungsstatistik
+├── snippets.py          # Snippet-Expansion
+├── updater.py           # Update-Prüfung und In-App-Update
+├── wakeword.py          # Optionales Wake-Word (benötigt openwakeword)
+├── single_instance.py   # Verhindert eine zweite laufende Instanz
 ├── audio/recorder.py    # Mikrofon-Aufnahme (sounddevice)
 ├── stt/
 │   ├── base.py          # Abstrakte STT-Schnittstelle
@@ -214,9 +234,11 @@ vocix/
 ├── processing/
 │   ├── base.py          # Abstrakte Prozessor-Schnittstelle
 │   ├── clean.py         # Modus A: Füllwörter + Korrektur (lokal)
-│   ├── llm_backed.py    # Gemeinsamer LLM-gestützter Prozessor (B/C)
+│   ├── llm_backed.py    # Gemeinsamer LLM-gestützter Prozessor (Business, Rage, LaTeX)
 │   ├── business.py      # Modus B: Geschäftssprache
 │   ├── rage.py          # Modus C: Deeskalation
+│   ├── latex.py         # Modus L: gesprochene Mathematik als LaTeX
+│   ├── passthrough.py   # Reine Transkription (LaTeX-Fallback)
 │   └── providers/       # Anthropic / OpenAI-kompatibel / Ollama Backends
 ├── output/injector.py   # Clipboard-basierte Texteinfügung
 └── ui/
