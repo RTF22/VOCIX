@@ -15,4 +15,4 @@
 #   GPU nur, wenn das CUDA-Toolkit 12 installiert ist.
 # - Auf Rechnern ohne NVIDIA-GPU einfach weglassen; "Auto" fällt still auf CPU.
 
-nvidia-cublas-cu12>=12.0.0,<13
+nvidia-cublas-cu12>=12.9.3.13,<13
