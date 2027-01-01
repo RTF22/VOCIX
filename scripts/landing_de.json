@@ -81,6 +81,8 @@
     "dl_btn": "VOCIX-Setup.exe herunterladen",
     "dl_note": "Installer · Windows 10/11 (64 Bit) · keine Adminrechte nötig",
     "src_btn": "Quellcode",
+    "have_title": "Du hast VOCIX schon?",
+    "have_desc": "Dann brauchst du das Setup nicht. Mach einen Rechtsklick auf das VOCIX-Symbol neben der Uhr (oft hinter dem Pfeil ^), wähle „Nach Updates suchen…“ und installiere das Update im selben Menü. Alles bleibt, wie es ist, und du hast VOCIX nicht doppelt.",
     "step_open_title": "Datei öffnen",
     "step_open_desc": "Meldet der Browser, die Datei werde selten heruntergeladen, wähle „Beibehalten“.",
     "step_warn_title": "Windows-Warnung bestätigen",

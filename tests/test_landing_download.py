@@ -1,5 +1,6 @@
 """vocix.de: Der Download führt direkt zum Installer und erklärt, wie es weitergeht."""
 import html
+import json
 import re
 from pathlib import Path
 
@@ -46,6 +47,15 @@ def test_download_section_explains_the_three_steps(page):
     assert "admin" in section(page, "download").lower()
     steps = re.search(r'<ol[^>]* id="install-steps".*?</ol>', section(page, "download"), re.S).group(0)
     assert steps.count("<li") == 3
+
+
+def test_existing_users_are_sent_to_the_update_in_the_tray(language):
+    """Das Setup erkennt eine Kopie an einem anderen Ort nicht, sie läge danach doppelt vor."""
+    page = (DOCS / language / "index.html").read_text(encoding="utf-8")
+    locale = DOCS.parent / "vocix" / "locales" / ("de.json" if language else "en.json")
+    menu_entry = json.loads(locale.read_text(encoding="utf-8"))["tray.check_updates"]
+    assert menu_entry in text_of(page, "have_desc")
+    assert page.index('data-i18n="have_desc"') < page.index('id="install-steps"'), "vor der Anleitung"
 
 
 def test_scrolling_after_the_click_cannot_cancel_the_download(page):

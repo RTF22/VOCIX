@@ -225,6 +225,8 @@ section { padding: 88px 24px; }
 .req-dot { width: 10px; height: 10px; background: var(--color-business); border: 2px solid var(--color-ink); border-radius: 50%; flex-shrink: 0; }
 .download-ctas { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 12px; }
 .download-info { text-align: left; font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--color-ink-soft); margin-bottom: 30px; }
+.have-vocix { text-align: left; font-family: var(--font-body); font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--color-ink-soft); background: var(--color-bg-light); border: 2.5px solid var(--color-ink); border-radius: var(--radius-sm); padding: 14px 18px; margin-bottom: 30px; }
+.have-vocix strong { display: block; font-size: 17px; font-weight: 800; color: var(--color-ink); }
 .install-steps { list-style: none; counter-reset: schritt; text-align: left; display: flex; flex-direction: column; gap: 18px; margin-bottom: 24px; scroll-margin-top: 84px; }
 .install-steps li { counter-increment: schritt; position: relative; padding-left: 54px; min-height: 38px; font-family: var(--font-body); font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--color-ink-soft); }
 .install-steps li::before { content: counter(schritt); position: absolute; left: 0; top: 0; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 22px; color: var(--color-ink); background: var(--color-yellow-highlight); border: 3px solid var(--color-ink); border-radius: 50%; }
@@ -557,6 +559,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
           </a>
         </div>
         <p class="download-info" data-i18n="dl_note">Installer · Windows 10/11 (64 Bit) · keine Adminrechte nötig</p>
+        <p class="have-vocix"><strong data-i18n="have_title">Du hast VOCIX schon?</strong><span data-i18n="have_desc">Dann brauchst du das Setup nicht. Mach einen Rechtsklick auf das VOCIX-Symbol neben der Uhr (oft hinter dem Pfeil ^), wähle „Nach Updates suchen…“ und installiere das Update im selben Menü. Alles bleibt, wie es ist, und du hast VOCIX nicht doppelt.</span></p>
         <ol class="install-steps" id="install-steps">
           <li><strong data-i18n="step_open_title">Datei öffnen</strong><span data-i18n="step_open_desc">Meldet der Browser, die Datei werde selten heruntergeladen, wähle „Beibehalten“.</span></li>
           <li><strong data-i18n="step_warn_title">Windows-Warnung bestätigen</strong><span data-i18n="step_warn_desc">Klicke auf „Weitere Informationen“, dann auf „Trotzdem ausführen“. Die Warnung erscheint, weil VOCIX noch keine digitale Signatur hat.</span></li>
