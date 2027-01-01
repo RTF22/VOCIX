@@ -788,7 +788,7 @@ class VocixApp:
 
     def _install_update(self, info: updater.UpdateInfo) -> None:
         """Tray-Callback: ZIP herunterladen, verifizieren, Helper-Batch starten,
-        VOCIX beenden — Helper kopiert die neuen Dateien und startet neu."""
+        VOCIX beenden — Helper tauscht die Dateien aus und startet neu."""
         try:
             updater.install_update(info)
         except Exception as e:
@@ -803,6 +803,13 @@ class VocixApp:
         # Helper-Batch würde dann ewig auf das Prozess-Ende warten.
         threading.Timer(2.0, lambda: os._exit(0)).start()
 
+    def _finish_update(self) -> None:
+        """Gibt nach einem Update die alte Version zum Löschen frei und meldet,
+        wenn der Helfer sie stattdessen wiederherstellen musste."""
+        if updater.finish_update() is False:
+            self._overlay.show_temporary(
+                t("overlay.update_rolled_back"), "error", seconds=self._LONG_NOTICE_SECONDS)
+
     def _start_update_check(self) -> None:
         """Startet asynchronen Update-Check im Hintergrund. Silent bei Fehlern."""
         skip_version = load_state().get("skip_update_version")
@@ -815,6 +822,7 @@ class VocixApp:
     def run(self) -> None:
         self._tray.start()
         self._register_hotkeys()
+        threading.Thread(target=self._finish_update, name="FinishUpdate", daemon=True).start()
         self._start_update_check()
         if self._wakeword_enabled and wakeword.is_available():
             self._start_wakeword()

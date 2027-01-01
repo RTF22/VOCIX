@@ -11,6 +11,7 @@ import time
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import URLError
 
 import pytest
 
@@ -116,16 +117,13 @@ class TestCheckLatest:
         assert info is not None
         assert info.version == "1.0.0"
 
-    def test_network_error_returns_none(self):
-        from urllib.error import URLError
-        with patch("vocix.updater.request.urlopen", side_effect=URLError("no net")):
-            assert updater.check_latest("0.8.2", skip_version=None) is None
+    @pytest.mark.parametrize("error", [URLError("no net"), TimeoutError("timeout"), ConnectionResetError()])
+    def test_network_error_is_not_up_to_date(self, error):
+        with patch("vocix.updater.request.urlopen", side_effect=error):
+            with pytest.raises(updater.UpdateCheckError):
+                updater.check_latest("0.8.2", skip_version=None)
 
-    def test_timeout_returns_none(self):
-        with patch("vocix.updater.request.urlopen", side_effect=TimeoutError("timeout")):
-            assert updater.check_latest("0.8.2", skip_version=None) is None
-
-    def test_malformed_json_returns_none(self):
+    def test_malformed_json_is_an_error(self):
         class _BadResp:
             def __enter__(self):
                 return self
@@ -134,11 +132,19 @@ class TestCheckLatest:
             def read(self):
                 return b"{not json"
         with patch("vocix.updater.request.urlopen", return_value=_BadResp()):
-            assert updater.check_latest("0.8.2", skip_version=None) is None
+            with pytest.raises(updater.UpdateCheckError):
+                updater.check_latest("0.8.2", skip_version=None)
 
-    def test_missing_tag_name_returns_none(self):
+    def test_missing_tag_name_is_an_error(self):
         with patch("vocix.updater.request.urlopen", return_value=_make_response({"body": "x"})):
-            assert updater.check_latest("0.8.2", skip_version=None) is None
+            with pytest.raises(updater.UpdateCheckError):
+                updater.check_latest("0.8.2", skip_version=None)
+
+    def test_background_check_stays_silent_on_error(self):
+        found = []
+        with patch("vocix.updater.request.urlopen", side_effect=URLError("no net")):
+            updater.check_async("0.8.2", None, found.append).join(5)
+        assert found == []
 
     def test_picks_asset_url_and_sha(self):
         payload = {
@@ -203,11 +209,11 @@ class TestVerifySha256:
         f.write_bytes(b"hello")
         assert updater.verify_sha256(f, "0" * 64) is False
 
-    def test_empty_expected_skips(self, tmp_path):
+    def test_missing_checksum_is_no_match(self, tmp_path):
         f = tmp_path / "x.bin"
         f.write_bytes(b"hello")
-        assert updater.verify_sha256(f, None) is True
-        assert updater.verify_sha256(f, "") is True
+        assert updater.verify_sha256(f, None) is False
+        assert updater.verify_sha256(f, "") is False
 
 
 class TestExtractPayload:
@@ -239,11 +245,20 @@ class TestInstallUpdateGuards:
         with pytest.raises(RuntimeError, match="PyInstaller"):
             updater.install_update(info)
 
+    def test_nothing_is_downloaded_without_checksum(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(updater, "is_frozen_bundle", lambda: True)
+        monkeypatch.setattr(updater, "download_asset", lambda *a, **k: pytest.fail("Download trotz fehlender Prüfsumme"))
+        info = updater.UpdateInfo(version="9.9.9", url="", notes="", asset_url="x", sha256=None)
+        with pytest.raises(RuntimeError, match="SHA256"):
+            updater.install_update(info, target_dir=tmp_path)
+        assert list(tmp_path.iterdir()) == []
+
     def test_writes_helper_batch(self, monkeypatch, tmp_path):
         """End-to-end ohne tatsächliches Spawn — verifiziert Batch und Umgebung."""
         zip_path = tmp_path / "VOCIX-v0.9.0-win-x64.zip"
         with zipfile.ZipFile(zip_path, "w") as zf:
             zf.writestr("VOCIX/marker.txt", "ok")
+            zf.writestr("VOCIX/VOCIX.exe", "")
 
         info = updater.UpdateInfo(
             version="0.9.0",
@@ -251,7 +266,7 @@ class TestInstallUpdateGuards:
             notes="",
             asset_url="https://example/zip",
             asset_name="VOCIX-v0.9.0-win-x64.zip",
-            sha256=None,
+            sha256=hashlib.sha256(zip_path.read_bytes()).hexdigest(),
         )
 
         monkeypatch.setattr(updater, "is_frozen_bundle", lambda: True)
@@ -278,19 +293,82 @@ class TestInstallUpdateGuards:
         assert spawned["VOCIX_UPDATE_EXE"] == "VOCIX.exe"
         assert spawned["VOCIX_UPDATE_PID"] == str(os.getpid())
         assert (Path(spawned["VOCIX_UPDATE_STAGING"]) / "marker.txt").read_text() == "ok"
+        # Neben den Programmdateien, damit der Helfer nur umbenennen muss
+        assert Path(spawned["VOCIX_UPDATE_STAGING"]).is_relative_to(target)
+
+    def test_failed_extraction_leaves_nothing_behind(self, monkeypatch, tmp_path):
+        broken = tmp_path / "kaputt.zip"
+        broken.write_bytes(b"kein ZIP")
+        target = tmp_path / "VOCIX"
+        target.mkdir()
+        monkeypatch.setattr(updater, "is_frozen_bundle", lambda: True)
+        monkeypatch.setattr(updater, "download_asset", lambda *a, **k: broken)
+        monkeypatch.setattr(updater, "_spawn_detached", lambda *a: pytest.fail("Helfer gestartet"))
+        info = updater.UpdateInfo(version="9.9.9", url="", notes="", asset_url="x",
+                                  sha256=hashlib.sha256(b"kein ZIP").hexdigest())
+        with pytest.raises(zipfile.BadZipFile):
+            updater.install_update(info, target_dir=target)
+        assert list(target.iterdir()) == []
+
+
+class TestFinishUpdate:
+    """Aufräumen beim Start der App."""
+
+    @pytest.fixture
+    def folder(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(updater, "is_frozen_bundle", lambda: True)
+        monkeypatch.setattr(updater, "install_dir", lambda: tmp_path)
+        (tmp_path / "VOCIX.exe").touch()
+        return tmp_path
+
+    def _names(self, folder):
+        return [p.name for p in folder.iterdir()]
+
+    def test_removes_the_previous_version(self, folder):
+        (folder / "update-old" / "_internal").mkdir(parents=True)
+        (folder / "update-old" / "_internal" / "lib.txt").touch()
+        assert updater.finish_update() is True
+        assert self._names(folder) == ["VOCIX.exe"]
+
+    def test_reports_a_failed_update(self, folder):
+        (folder / "update-new").mkdir()
+        assert updater.finish_update() is False
+        assert self._names(folder) == ["VOCIX.exe"]
+
+    def test_normal_start(self, folder):
+        assert updater.finish_update() is None
+        assert self._names(folder) == ["VOCIX.exe"]
+
+    def test_source_run_deletes_nothing(self, folder, monkeypatch):
+        monkeypatch.setattr(updater, "is_frozen_bundle", lambda: False)
+        (folder / "update-old").mkdir()
+        assert updater.finish_update() is None
+        assert (folder / "update-old").exists()
 
 
 # ---------------------------------------------------------------------------
 # Helper-Batch: läuft hier wirklich, aber nur in temporären Ordnern
 # ---------------------------------------------------------------------------
 
+# Die Kopie mit dem Anhang „kaputt" stürzt ab, „laeuft" bleibt bis zum Löschen
+# von update-old stehen, wie es die echte App beim Start auslöst.
 _DUMMY_SOURCE = """
 using System.Diagnostics;
 using System.IO;
+using System.Text;
+using System.Threading;
 class Dummy {
-    static void Main() {
+    static int Main() {
         string exe = Process.GetCurrentProcess().MainModule.FileName;
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe), "gestartet.txt"), "ok");
+        string dir = Path.GetDirectoryName(exe);
+        string content = Encoding.ASCII.GetString(File.ReadAllBytes(exe));
+        if (content.EndsWith("kaputt")) return 1;
+        File.WriteAllText(Path.Combine(dir, "gestartet.txt"), "ok");
+        for (int i = 0; i < 100 && content.EndsWith("laeuft"); i++) {
+            if (!Directory.Exists(Path.Combine(dir, "update-old"))) break;
+            Thread.Sleep(100);
+        }
+        return 0;
     }
 }
 """
@@ -342,14 +420,14 @@ class _ExclusiveLock:
 class _Install:
     """Alte Installation, Release-ZIP und eigenes TEMP unterhalb eines Testordners."""
 
-    def __init__(self, base: Path, dummy: bytes, monkeypatch):
+    def __init__(self, base: Path, dummy: bytes, monkeypatch, new_version: bytes = b"neu"):
         self.target = base / "Programme" / "VOCIX"
         self.temp = base / "Temp"
         self.log = self.temp / "vocix-update.log"
         self.started = self.target / "gestartet.txt"
         # Bytes hinter dem PE-Image stören den Start nicht, trennen aber alt und neu
         self.old_exe = dummy + b"alt"
-        self.new_exe = dummy + b"neu"
+        self.new_exe = dummy + new_version
         self.helpers: list[subprocess.Popen] = []
 
         (self.target / "_internal").mkdir(parents=True)
@@ -358,6 +436,8 @@ class _Install:
         (self.target / "VOCIX.exe").write_bytes(self.old_exe)
         (self.target / ".env.example").write_text("alt")
         (self.target / "_internal" / "lib.txt").write_text("alt")
+        (self.target / "_internal" / "verwaist.txt").write_text("gibt es in der neuen Version nicht mehr")
+        (self.target / "vocix.log").write_text("log")
         (self.target / ".env").write_text("NUTZER=1")
         (self.target / "models" / "modell.bin").write_text("nutzer")
 
@@ -394,7 +474,8 @@ class _Install:
         monkeypatch.setattr(updater.subprocess, "Popen", recording_popen)
 
     def start_update(self) -> Path:
-        info = updater.UpdateInfo(version="9.9.9", url="", notes="", asset_url="x")
+        info = updater.UpdateInfo(version="9.9.9", url="", notes="", asset_url="x",
+                                  sha256=hashlib.sha256(self._zip.read_bytes()).hexdigest())
         return updater.install_update(info, target_dir=self.target)
 
     def wait(self) -> None:
@@ -403,12 +484,25 @@ class _Install:
     def log_text(self) -> str:
         return self.log.read_text(encoding="cp850", errors="replace") if self.log.exists() else ""
 
-    def staging(self) -> Path:
-        return next(self.temp.glob("vocix-update-9.9.9-*")) / "extracted" / "VOCIX"
+    def files(self) -> set[str]:
+        return {p.relative_to(self.target).as_posix() for p in self.target.rglob("*") if p.is_file()}
 
     def assert_user_files_kept(self) -> None:
         assert (self.target / ".env").read_text() == "NUTZER=1"
         assert (self.target / "models" / "modell.bin").read_text() == "nutzer"
+        assert (self.target / "vocix.log").read_text() == "log"
+
+    def assert_old_version_restored(self) -> None:
+        assert (self.target / "VOCIX.exe").read_bytes() == self.old_exe
+        assert (self.target / ".env.example").read_text() == "alt"
+        assert (self.target / "_internal" / "lib.txt").read_text() == "alt"
+        assert self.files() == {
+            "VOCIX.exe", ".env.example", "_internal/lib.txt", "_internal/verwaist.txt",
+            ".env", "models/modell.bin", "vocix.log", "gestartet.txt"}
+        # Der leere Ordner sagt der App beim Start, dass das Update gescheitert ist
+        assert list((self.target / "update-new").iterdir()) == []
+        assert not (self.target / "update-old").exists()
+        self.assert_user_files_kept()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Helper-Batch gibt es nur unter Windows")
@@ -417,8 +511,8 @@ class TestHelperBatchRun:
     def make_install(self, tmp_path, dummy_exe, monkeypatch):
         created: list[_Install] = []
 
-        def make(folder: str) -> _Install:
-            created.append(_Install(tmp_path / folder, dummy_exe, monkeypatch))
+        def make(folder: str, **kwargs) -> _Install:
+            created.append(_Install(tmp_path / folder, dummy_exe, monkeypatch, **kwargs))
             return created[-1]
 
         yield make
@@ -445,20 +539,25 @@ class TestHelperBatchRun:
         assert (inst.target / "VOCIX.exe").read_bytes() == inst.new_exe
         assert (inst.target / ".env.example").read_text() == "neu"
         assert (inst.target / "_internal" / "lib.txt").read_text() == "neu"
-        assert (inst.target / "_internal" / "sub" / "neu.txt").read_text() == "neu"
         inst.assert_user_files_kept()
-        # Helper räumt hinter sich auf, das Log bleibt
-        assert not inst.staging().exists()
+        # Nichts von der alten Version und keine Arbeitsordner, das Log bleibt
+        assert inst.files() == {
+            "VOCIX.exe", ".env.example", "_internal/lib.txt", "_internal/sub/neu.txt",
+            ".env", "models/modell.bin", "vocix.log", "gestartet.txt"}
+        assert not (inst.target / "update-new").exists()
+        assert not (inst.target / "update-old").exists()
+        assert list(inst.temp.glob("vocix-update-9.9.9-*")) == []
         assert not batch.exists()
         assert inst.log.exists()
 
     def test_retries_while_file_is_locked(self, make_install):
-        """Hält noch jemand eine Datei offen, wird das Kopieren wiederholt."""
+        """Hält noch jemand eine Datei offen, wird der Austausch wiederholt."""
         inst = make_install("Jürgen Groß")
         lock = _ExclusiveLock(inst.target / ".env.example")
         try:
             inst.start_update()
             assert _wait_until(lambda: "Versuch 1" in inst.log_text(), 20), inst.log_text()
+            assert (inst.target / "VOCIX.exe").exists()
         finally:
             lock.release()
         inst.wait()
@@ -466,31 +565,51 @@ class TestHelperBatchRun:
         assert _wait_until(inst.started.exists, 10), inst.log_text()
         assert (inst.target / "VOCIX.exe").read_bytes() == inst.new_exe
         assert (inst.target / ".env.example").read_text() == "neu"
-        assert not inst.staging().exists()
+        assert not (inst.target / "update-old").exists()
 
-    def test_locked_file_restarts_old_version(self, make_install):
+    @pytest.mark.parametrize("locked", ["_internal/lib.txt", ".env.example"])
+    def test_locked_file_restarts_old_version(self, make_install, locked):
+        """Egal, an welcher Stelle der Austausch hängen bleibt: Es gibt keinen Mischstand."""
         inst = make_install("Jürgen Groß")
-        lock = _ExclusiveLock(inst.target / ".env.example")
+        lock = _ExclusiveLock(inst.target / locked)
         try:
             batch = inst.start_update()
             inst.wait()
-            assert _wait_until(inst.started.exists, 10), inst.log_text()
         finally:
             lock.release()
 
-        assert (inst.target / "VOCIX.exe").read_bytes() == inst.old_exe
         assert "Update abgebrochen" in inst.log_text()
-        inst.assert_user_files_kept()
-        # Das entpackte Release ist groß, zur Diagnose genügt das Log
-        assert not inst.staging().exists()
+        assert _wait_until(inst.started.exists, 10), inst.log_text()
+        inst.assert_old_version_restored()
         assert not batch.exists()
+
+    def test_crash_on_first_start_brings_back_old_version(self, make_install):
+        inst = make_install("Tom & Jerry (x86)", new_version=b"kaputt")
+        inst.start_update()
+        inst.wait()
+
+        assert _wait_until(inst.started.exists, 10), inst.log_text()
+        assert "startet nicht" in inst.log_text()
+        inst.assert_old_version_restored()
+
+    def test_old_version_is_kept_until_the_new_one_is_up(self, make_install):
+        inst = make_install("Jens", new_version=b"laeuft")
+        inst.start_update()
+        assert _wait_until(inst.started.exists, 30), inst.log_text()
+        assert (inst.target / "update-old" / "VOCIX.exe").read_bytes() == inst.old_exe
+
+        with patch.object(updater, "install_dir", lambda: inst.target):
+            assert updater.finish_update() is True
+        inst.wait()
+        assert (inst.target / "VOCIX.exe").read_bytes() == inst.new_exe
+        assert not (inst.target / "update-old").exists()
 
     def test_missing_source_restarts_old_version(self, make_install, monkeypatch):
         inst = make_install("Tom & Jerry (x86)")
         real_spawn = updater._spawn_detached
 
         def spawn_without_source(batch, env):
-            Path(env["VOCIX_UPDATE_STAGING"]).rename(inst.temp / "weg")
+            Path(env["VOCIX_UPDATE_STAGING"]).rename(inst.target.parent / "weg")
             real_spawn(batch, env)
 
         monkeypatch.setattr(updater, "_spawn_detached", spawn_without_source)
@@ -498,6 +617,5 @@ class TestHelperBatchRun:
         inst.wait()
 
         assert _wait_until(inst.started.exists, 10), inst.log_text()
-        assert (inst.target / "VOCIX.exe").read_bytes() == inst.old_exe
         assert "Update abgebrochen" in inst.log_text()
-        inst.assert_user_files_kept()
+        inst.assert_old_version_restored()

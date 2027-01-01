@@ -51,6 +51,7 @@
   "toast.update_body": "Version {version} is available. Click the tray menu to open.",
   "toast.checking": "Checking for updates…",
   "toast.up_to_date": "You are on the latest version.",
+  "toast.update_check_failed": "Could not check for updates. Is there an internet connection?",
   "toast.translate_on": "Translate mode on: audio → English",
   "toast.translate_off": "Translate mode off",
   "toast.update_downloading": "Downloading update {version}…",
@@ -91,6 +92,7 @@
   "overlay.model_fallback": "Model “{wanted}” unavailable — using “{active}”",
   "overlay.model_dir_fallback": "Model folder unavailable — using the default folder",
   "overlay.model_reload_busy": "Model switch already in progress",
+  "overlay.update_rolled_back": "Update failed — the previous version keeps running",
   "overlay.gpu_unavailable": "GPU unavailable — using CPU",
   "overlay.hotkey_replaced": "{field}: “{value}” is invalid — using “{replacement}”",
 

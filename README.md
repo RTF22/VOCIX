@@ -34,7 +34,7 @@ Local voice dictation app for Windows 11 with a global hotkey. Capture speech, t
 - **History of the last 20 dictations** — the tray menu opens them as a text file, so you can copy a text that ended up in the wrong window
 - **Usage statistics** — words per day/week/total, estimated typing time saved (200 keystrokes/min), distribution across modes
 - **Snippet expansion** — your own shortcuts (`/sig`, `/adr`, …) inside the dictation are replaced with full text before insertion; Whisper transcripts like "slash sig" are normalised automatically
-- **Auto-update from the tray** — new releases are detected in the background; one click downloads the Win-x64 ZIP, verifies the SHA256 and swaps the files automatically
+- **Auto-update from the tray** — new releases are detected in the background; one click downloads the Win-x64 ZIP, verifies the SHA256 and swaps the files automatically. If that fails or the new version does not start, the previous one keeps running
 - **Local processing** — speech-to-text runs fully offline (faster-whisper)
 - **Configurable Whisper model** — switch between `tiny` / `base` / `small` (default) / `medium` / `large-v3` / `large-v3-turbo` at runtime via the tray menu (larger = more accurate, slower)
 - **Optional NVIDIA GPU acceleration** — auto-detects CUDA when available, falls back to CPU; switchable in the tray menu (`Auto` / `GPU` / `CPU`). Needs cuBLAS from the CUDA Toolkit 12 or, for source installs, from `requirements-gpu.txt`

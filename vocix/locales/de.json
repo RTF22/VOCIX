@@ -51,6 +51,7 @@
   "toast.update_body": "Version {version} ist verfügbar. Klicke im Tray-Menü zum Öffnen.",
   "toast.checking": "Suche nach Updates…",
   "toast.up_to_date": "Du bist auf der aktuellsten Version.",
+  "toast.update_check_failed": "Suche nach Updates fehlgeschlagen. Besteht eine Internetverbindung?",
   "toast.translate_on": "Übersetzung aktiv: Audio → Englisch",
   "toast.translate_off": "Übersetzung deaktiviert",
   "toast.update_downloading": "Lade Update {version} herunter…",
@@ -91,6 +92,7 @@
   "overlay.model_fallback": "Modell „{wanted}“ nicht verfügbar — nutze „{active}“",
   "overlay.model_dir_fallback": "Modellordner nicht erreichbar — nutze den Standardordner",
   "overlay.model_reload_busy": "Modellwechsel läuft bereits",
+  "overlay.update_rolled_back": "Update fehlgeschlagen — die bisherige Version läuft weiter",
   "overlay.gpu_unavailable": "GPU nicht verfügbar — nutze CPU",
   "overlay.hotkey_replaced": "{field}: „{value}“ ist ungültig — nutze „{replacement}“",
 

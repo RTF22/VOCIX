@@ -235,7 +235,8 @@ class TrayApp:
                 t("tray.update_available", version=self._update_info.version),
                 self._on_open_release,
             ))
-            if updater.is_frozen_bundle() and self._update_info.asset_url:
+            # Ohne Prüfsumme bleibt nur der Weg über die Release-Seite
+            if updater.is_frozen_bundle() and self._update_info.asset_url and self._update_info.sha256:
                 items.append(MenuItem(
                     t("tray.update_install", version=self._update_info.version),
                     self._install_update_clicked,
@@ -339,7 +340,12 @@ class TrayApp:
         def _run():
             logger.info("Manual update check triggered")
             self._notify(t("toast.checking"), "processing")
-            info = updater.check_latest(__version__, skip_version=None)
+            try:
+                info = updater.check_latest(__version__, skip_version=None)
+            except updater.UpdateCheckError as e:
+                logger.warning("Manual update check failed: %s", e)
+                self._notify(t("toast.update_check_failed"), "error")
+                return
             if info is None:
                 logger.info("Update check: already up to date")
                 self._notify(t("toast.up_to_date"), "done")
