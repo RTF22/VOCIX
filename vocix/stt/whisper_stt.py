@@ -19,6 +19,8 @@ _MODELS_BY_SIZE = ("tiny", "base", "small", "medium", "large-v3-turbo", "large-v
 
 _PF_AVX_INSTRUCTIONS_AVAILABLE = 39  # Win32 IsProcessorFeaturePresent
 
+_CUBLAS_DLL = "cublas64_12.dll"  # dieser Name steht fest in der ctranslate2.dll
+
 
 class ModelDirError(OSError):
     """Der Modellordner fehlt und lässt sich nicht anlegen."""
@@ -57,19 +59,32 @@ def load_failure_reason(error: BaseException) -> str:
 
 @lru_cache(maxsize=1)
 def cuda_available() -> bool:
-    """Prüft, ob CTranslate2 mindestens ein CUDA-Gerät sieht.
+    """Prüft, ob CTranslate2 ein CUDA-Gerät sieht und damit auch rechnen kann.
 
-    Robust gegen fehlende Bibliotheken (cuDNN/cuBLAS) — bei jeder Exception
-    wird CPU genutzt. Wird aus dem Tray-Thread und beim Modellladen aufgerufen.
-    Ergebnis ist pro Prozess gecacht — der ctranslate2-Import passiert nur
-    beim ersten Aufruf.
+    Das Gerät meldet schon der Grafiktreiber. cuBLAS gehört dagegen zum
+    CUDA-Toolkit, und CTranslate2 lädt es erst beim Transkribieren: Ohne diese
+    Prüfung lüde das Modell fehlerfrei, und danach scheiterte jedes Diktat.
+
+    Bei jeder Exception wird CPU genutzt. Wird aus dem Tray-Thread und beim
+    Modellladen aufgerufen. Ergebnis ist pro Prozess gecacht — der
+    ctranslate2-Import passiert nur beim ersten Aufruf.
     """
     try:
         import ctranslate2
-        return ctranslate2.get_cuda_device_count() > 0
+        if ctranslate2.get_cuda_device_count() == 0:
+            return False
     except Exception as e:
         logger.debug("CUDA check failed: %s", e)
         return False
+    if sys.platform != "win32":
+        return True
+    try:
+        # winmode=0: dieselbe Suche wie in CTranslate2, also auch im PATH
+        ctypes.CDLL(_CUBLAS_DLL, winmode=0)
+    except OSError as e:
+        logger.info("NVIDIA GPU found, but %s is missing — using CPU (%s)", _CUBLAS_DLL, e)
+        return False
+    return True
 
 
 def _resolve_device(acceleration: str) -> tuple[str, str]:
@@ -155,12 +170,19 @@ class WhisperSTT(STTEngine):
             raise ModelDirError(f"Model directory not usable: {e}") from e
 
         device, compute_type = _resolve_device(config.whisper_acceleration)
+        if device == "cuda" and not cuda_available():
+            raise RuntimeError("No usable NVIDIA GPU: device or cuBLAS missing")
+        self._model_name = config.whisper_model
+        self._model_dir = str(model_dir)
+        self._load(device, compute_type, local_only=local_only)
+
+    def _load(self, device: str, compute_type: str, *, local_only: bool) -> None:
         logger.info(
             "Loading Whisper model '%s' (device=%s, compute=%s, dir=%s)...",
-            config.whisper_model, device, compute_type, model_dir,
+            self._model_name, device, compute_type, self._model_dir,
         )
         # CTranslate2 wirft hier bei pre-AVX-CPUs (RuntimeError/OSError) sowie
-        # bei GPU-Wahl ohne cuDNN/cuBLAS. Caller entscheidet, ob das fatal ist
+        # bei einer GPU ohne float16. Caller entscheidet, ob das fatal ist
         # (Startup → Ausweichmodell oder Dialog) oder nur ein Toast (Laufzeit-Wechsel).
         #
         # Erst offline laden — spart bei jedem Start einen HEAD-Request gegen
@@ -168,11 +190,11 @@ class WhisperSTT(STTEngine):
         # und vervollständigt einen abgebrochenen Download. Letzterer meldet
         # sich als RuntimeError von CTranslate2 („Unable to open file …“).
         options = {
-            "device": device, "compute_type": compute_type, "download_root": str(model_dir),
+            "device": device, "compute_type": compute_type, "download_root": self._model_dir,
         }
-        self._model = None
+        model = None
         try:
-            self._model = WhisperModel(config.whisper_model, local_files_only=True, **options)
+            model = WhisperModel(self._model_name, local_files_only=True, **options)
             logger.info("Whisper model loaded offline from cache")
         except Exception as e:
             if local_only:
@@ -180,8 +202,9 @@ class WhisperSTT(STTEngine):
             logger.info("Model not in cache (%s) — downloading from HuggingFace", e)
         # Außerhalb des except-Blocks, sonst hinge der Fehler von oben als
         # Ursache an einem neuen und load_failure_reason läge falsch.
-        if self._model is None:
-            self._model = WhisperModel(config.whisper_model, **options)
+        if model is None:
+            model = WhisperModel(self._model_name, **options)
+        self._model = model
         self._device = device
         self._compute_type = compute_type
         logger.info("Whisper model loaded (device=%s)", device)
@@ -191,6 +214,18 @@ class WhisperSTT(STTEngine):
         return self._device
 
     def transcribe(self, audio: np.ndarray) -> str:
+        """Scheitert die GPU, etwa an vollem Grafikspeicher, wird dasselbe Diktat
+        auf der CPU wiederholt. Dabei bleibt es bis zum nächsten Laden."""
+        try:
+            return self._transcribe(audio)
+        except RuntimeError:
+            if self._device == "cpu":
+                raise
+            logger.warning("Transcription on %s failed — repeating on CPU", self._device, exc_info=True)
+        self._load("cpu", "int8", local_only=True)
+        return self._transcribe(audio)
+
+    def _transcribe(self, audio: np.ndarray) -> str:
         kwargs = {
             "language": self._config.whisper_language,
             "beam_size": 5,

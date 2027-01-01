@@ -143,6 +143,7 @@ def test_missing_network_is_no_reason_to_give_up_the_gpu(monkeypatch, tmp_path):
         raise _offline_error()
 
     monkeypatch.setattr(whisper_stt, "WhisperModel", load)
+    monkeypatch.setattr(whisper_stt, "cuda_available", lambda: True)
     config = Config(whisper_acceleration="gpu", whisper_model_dir=str(tmp_path))
     with pytest.raises(LocalEntryNotFoundError):
         whisper_stt.load_stt(config)

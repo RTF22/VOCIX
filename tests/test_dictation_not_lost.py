@@ -91,3 +91,20 @@ def test_broken_snippet_file_does_not_lose_the_text(app):
     app._process_pipeline("clean")
 
     app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
+
+
+def test_switch_to_cpu_is_reported_after_inserting(app):
+    """Scheitert die GPU, kommt der Text trotzdem an, und der Wechsel bleibt nicht verborgen."""
+    def transcribe(_audio):
+        app._stt.device = "cpu"
+        return "Wir treffen uns um zehn."
+
+    app._stt.device = "cuda"
+    app._stt.transcribe.side_effect = transcribe
+
+    app._process_pipeline("clean")
+    app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
+    assert app._overlay.show_temporary.call_args.args[0] == i18n.t("overlay.gpu_unavailable")
+
+    app._process_pipeline("clean")
+    assert app._overlay.show_temporary.call_args.args[0] == i18n.t("overlay.inserted")

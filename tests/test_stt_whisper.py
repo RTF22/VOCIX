@@ -218,3 +218,87 @@ def test_load_stt_reraises_when_cpu_path_also_fails(tmp_path, monkeypatch):
 
     with pytest.raises(RuntimeError, match="AVX"):
         mod.load_stt(cfg)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cuBLAS-DLL gibt es nur unter Windows")
+@pytest.mark.parametrize("has_cublas", [True, False])
+def test_cuda_is_only_available_with_cublas(monkeypatch, has_cublas):
+    """Der Grafiktreiber allein genügt nicht: Das Modell lädt, aber jedes Diktat scheitert."""
+    import ctypes
+
+    import ctranslate2
+    sys.modules.pop("vocix.stt.whisper_stt", None)
+    import vocix.stt.whisper_stt as mod
+
+    def load_library(name, *_a, **_kw):
+        if "cublas" in name and not has_cublas:
+            raise FileNotFoundError(f"Could not find module '{name}'")
+        return MagicMock()
+
+    monkeypatch.setattr(ctranslate2, "get_cuda_device_count", lambda: 1)
+    monkeypatch.setattr(ctypes, "CDLL", load_library)
+
+    assert mod.cuda_available() is has_cublas
+
+
+@pytest.fixture
+def gpu_fails_while_transcribing(monkeypatch):
+    """Das Modell lädt auf der GPU, erst das Rechnen scheitert.
+
+    Wie bei faster-whisper kommt der Fehler beim Durchlaufen der Segmente.
+    """
+    devices = []
+
+    class _Model:
+        def __init__(self, *_args, device, **_kwargs):
+            self.device = device
+            devices.append(device)
+
+        def transcribe(self, _audio, **_kwargs):
+            return self._segments(), SimpleNamespace(language="de", language_probability=0.9)
+
+        def _segments(self):
+            if self.device == "cuda":
+                raise RuntimeError("CUDA failed with error out of memory")
+            yield SimpleNamespace(text="Guten Morgen")
+
+    fake_module = types.ModuleType("faster_whisper")
+    fake_module.WhisperModel = _Model
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+    sys.modules.pop("vocix.stt.whisper_stt", None)
+    return devices
+
+
+def test_forced_gpu_without_cuda_falls_back_while_loading(gpu_fails_while_transcribing, tmp_path, monkeypatch):
+    import vocix.stt.whisper_stt as mod
+    monkeypatch.setattr(mod, "cuda_available", lambda: False)
+    cfg = _make_config(translate=False, tmp_path=tmp_path)
+    cfg.whisper_acceleration = "gpu"
+
+    stt, fell_back = mod.load_stt(cfg)
+
+    assert (stt.device, fell_back) == ("cpu", True)
+
+
+def test_dictation_is_repeated_on_cpu_when_gpu_fails(gpu_fails_while_transcribing, tmp_path, monkeypatch):
+    import vocix.stt.whisper_stt as mod
+    monkeypatch.setattr(mod, "cuda_available", lambda: True)
+    stt = mod.WhisperSTT(_make_config(translate=False, tmp_path=tmp_path))
+
+    assert stt.transcribe(np.zeros(16000, dtype=np.float32)) == "Guten Morgen"
+    assert stt.device == "cpu"
+    stt.transcribe(np.zeros(16000, dtype=np.float32))
+    assert gpu_fails_while_transcribing == ["cuda", "cpu"]  # kein neuer Versuch je Diktat
+
+
+def test_error_on_cpu_is_not_repeated(whisper_stub, tmp_path):
+    from vocix.stt.whisper_stt import WhisperSTT
+    cfg = _make_config(translate=False, tmp_path=tmp_path)
+    cfg.whisper_acceleration = "cpu"
+    stt = WhisperSTT(cfg)
+    model = whisper_stub["model"]
+    model.transcribe.side_effect = RuntimeError("kaputt")
+
+    with pytest.raises(RuntimeError, match="kaputt"):
+        stt.transcribe(np.zeros(16000, dtype=np.float32))
+    model.transcribe.assert_called_once()

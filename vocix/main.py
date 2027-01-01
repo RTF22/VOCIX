@@ -431,7 +431,10 @@ class VocixApp:
 
         # STT
         self._overlay.show(t("overlay.transcribing"), "processing")
-        raw_text = self._stt.transcribe(audio)
+        stt = self._stt
+        device = stt.device
+        raw_text = stt.transcribe(audio)
+        gpu_failed = stt.device != device
         if not raw_text.strip():
             logger.warning("STT returned empty text")
             return t("overlay.no_text"), "error", None
@@ -473,6 +476,8 @@ class VocixApp:
         logger.info("   Text injected (%d chars)", len(processed_text))
         self._stats.record(processed_text, mode)
 
+        if gpu_failed:
+            return t("overlay.gpu_unavailable"), "error", self._LONG_NOTICE_SECONDS
         if self._llm_notice:
             return self._llm_notice, "error", None
         return t("overlay.inserted"), "done", None
