@@ -1,4 +1,5 @@
 import os
+import socket
 
 import pytest
 
@@ -10,6 +11,21 @@ def _neutral_user(monkeypatch, tmp_path_factory):
     darf nie die echte Datei treffen."""
     monkeypatch.setattr("vocix.config.windows_ui_language", lambda: "de")
     monkeypatch.setattr("vocix.config.STATE_FILE", tmp_path_factory.mktemp("appdata") / "VOCIX" / "state.json")
+
+
+@pytest.fixture(autouse=True)
+def _no_internet(monkeypatch):
+    """Tests sprechen nur mit dem eigenen Rechner. Sonst lädt einer unbemerkt
+    ein Sprachmodell und scheitert, sobald der Server dort nicht antwortet.
+    `pytest.fail` kommt auch durch ein `except Exception` im geprüften Code."""
+    lookup = socket.getaddrinfo
+
+    def local_only(host, *args, **kwargs):
+        if host not in ("localhost", "127.0.0.1", "::1", None):
+            pytest.fail(f"Test greift auf das Internet zu: {host}")
+        return lookup(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", local_only)
 
 
 @pytest.fixture(autouse=True)

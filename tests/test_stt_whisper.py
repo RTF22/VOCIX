@@ -154,6 +154,7 @@ def device_aware_whisper_stub(monkeypatch):
 def test_load_stt_falls_back_to_cpu_when_auto_gpu_fails(device_aware_whisper_stub, tmp_path, monkeypatch):
     import vocix.stt.whisper_stt as mod
     monkeypatch.setattr(mod, "cuda_available", lambda: True)
+    monkeypatch.setattr(mod, "_download", lambda *_: None)
 
     cfg = _make_config(translate=False, tmp_path=tmp_path)
     cfg.whisper_acceleration = "auto"
@@ -174,6 +175,7 @@ def test_load_stt_falls_back_to_cpu_when_auto_gpu_fails(device_aware_whisper_stu
 def test_load_stt_falls_back_to_cpu_when_gpu_forced_fails(device_aware_whisper_stub, tmp_path, monkeypatch):
     import vocix.stt.whisper_stt as mod
     monkeypatch.setattr(mod, "cuda_available", lambda: True)
+    monkeypatch.setattr(mod, "_download", lambda *_: None)
 
     cfg = _make_config(translate=False, tmp_path=tmp_path)
     cfg.whisper_acceleration = "gpu"
@@ -213,6 +215,7 @@ def test_load_stt_reraises_when_cpu_path_also_fails(tmp_path, monkeypatch):
     _sys.modules.pop("vocix.stt.whisper_stt", None)
     import vocix.stt.whisper_stt as mod
     monkeypatch.setattr(mod, "cuda_available", lambda: False)
+    monkeypatch.setattr(mod, "_download", lambda *_: None)
 
     cfg = _make_config(translate=False, tmp_path=tmp_path)
     cfg.whisper_acceleration = "cpu"
