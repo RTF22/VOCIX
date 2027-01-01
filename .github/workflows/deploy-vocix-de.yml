@@ -8,14 +8,19 @@ on:
       - ".github/workflows/deploy-vocix-de.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   ftp-deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Per Commit festgelegt: Die Action bekommt die FTP-Zugangsdaten, und ein
+      # Tag lässt sich nachträglich auf anderen Code umsetzen.
       - name: FTP Deploy
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        uses: SamKirkland/FTP-Deploy-Action@3a9c65ae0fc12ac924ccef8afc26941cc43aad0b # v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
@@ -23,7 +28,9 @@ jobs:
           local-dir: ./docs/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
           protocol: ftps
-          security: loose
+          # Das Zertifikat gilt für *.kasserver.com. FTP_SERVER muss deshalb der
+          # Rechnername von All-Inkl sein, nicht vocix.de.
+          security: strict
           dangerous-clean-slate: false
           exclude: |
             **/.git*
