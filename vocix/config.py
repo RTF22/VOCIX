@@ -239,7 +239,7 @@ def _language_without_choice() -> str:
     return "de" if known_user else windows_ui_language()
 
 
-# Frühere Versionen schrieben auch die Standardpfade in state.json (Log bis 1.5.4,
+# Frühere Versionen schrieben auch die Standardpfade in state.json (Log bis 1.5.3,
 # Modelle 1.5.0 bis 1.5.2). Nach einem Umzug des Programmordners zeigen sie auf den
 # alten. Fehlt dagegen das ganze Laufwerk, ist es wohl nur nicht angeschlossen.
 

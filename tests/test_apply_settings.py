@@ -246,7 +246,7 @@ def test_default_log_path_is_not_saved(saved_log_file, tmp_path):
 
 
 def test_log_path_in_a_deleted_folder_falls_back(tmp_path, monkeypatch):
-    """Bis 1.5.4 wurde auch der Standardpfad gespeichert, samt altem Ordner."""
+    """Bis 1.5.3 wurde auch der Standardpfad gespeichert, samt altem Ordner."""
     state_file = tmp_path / "state.json"
     monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
     monkeypatch.delenv("VOCIX_LOG_FILE", raising=False)
