@@ -59,14 +59,15 @@ def load_failure_reason(error: BaseException) -> str:
         chain.append(current)
         current = current.__cause__ or current.__context__
 
+    # Volle Platte zuerst: Nach einem Verbindungsabriss steht auch der in der Kette.
+    if any(isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EROFS) for e in chain):
+        return "model_dir"
     # Netzwerk vor Schreibrechten: Eine Firewall meldet sich als PermissionError.
     if any(isinstance(e, (ConnectionError, TimeoutError))
            or type(e).__module__.split(".")[0] in ("httpx", "httpcore", "requests", "urllib3")
            for e in chain):
         return "download"
-    if any(isinstance(e, (ModelDirError, PermissionError))
-           or isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EROFS)
-           for e in chain):
+    if any(isinstance(e, (ModelDirError, PermissionError)) for e in chain):
         return "model_dir"
     # Nicht im Cache gefunden oder nach einem Abbruch unvollständig
     if any(type(e).__module__.startswith("huggingface_hub") or "model.bin" in str(e) for e in chain):

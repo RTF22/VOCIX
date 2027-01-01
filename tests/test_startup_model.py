@@ -284,8 +284,12 @@ def test_failed_download_closes_the_window_and_names_the_cause(start):
     assert "Internetverbindung" in start.dialogs[0][1]
 
 
-def test_full_disk_is_not_reported_as_a_network_problem(start):
-    start(model="small", error=OSError(errno.ENOSPC, "No space left on device"))
+@pytest.mark.parametrize("after_interruption", [False, True])
+def test_full_disk_is_not_reported_as_a_network_problem(start, after_interruption):
+    error = OSError(errno.ENOSPC, "No space left on device")
+    if after_interruption:  # huggingface_hub setzt den Download im except-Zweig fort
+        error.__context__ = TimeoutError("read timed out")
+    start(model="small", error=error)
     assert "genug Platz" in start.dialogs[0][1] and "Internet" not in start.dialogs[0][1]
 
 
