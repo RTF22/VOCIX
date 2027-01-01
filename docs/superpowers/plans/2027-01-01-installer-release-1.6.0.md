@@ -12,6 +12,9 @@ GitHub-Workflow baut ZIP und Installer und legt einen Release-Entwurf an.
 
 **Spec:** `docs/superpowers/specs/2027-01-01-installer-release-1.6.0-design.md`
 
+**Nachtrag:** Der Branch `release/1.6.0` baut auf `fix/1.5.4` (PR #64) auf. `vocix/model_download.py` und eine zweite
+Lock-Datei entfallen, weil 1.5.4 beides mitbringt (`whisper_stt._download`, `requirements-lock.txt`).
+
 ## Global Constraints
 
 - Dateiname des Installers immer `VOCIX-Setup.exe`, ZIP weiterhin `VOCIX-v<Version>-win-x64.zip`.

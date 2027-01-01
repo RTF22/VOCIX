@@ -5,6 +5,11 @@
 
 Kennzeichnung: **[Jens]** = von Jens entschieden, **[Vorschlag]** = Festlegung des Entwurfs, bei der Durchsicht zu prüfen.
 
+**Nachtrag vom 2027-01-01:** 1.6.0 baut auf 1.5.4 auf (PR #64, beim Entwurf noch nicht berücksichtigt). Dort lädt das Modell
+schon im Hintergrund, mit Anzeige und Wiederaufnahme, und es gibt `requirements-lock.txt` und einen Test-Workflow. Ein eigener
+Modell-Download entfällt deshalb. Neu in 1.6.0 sind das Fenster mit „Abbrechen“ und die Kurzanleitung. 1.6.0 kann erst nach
+oder zusammen mit 1.5.4 erscheinen.
+
 ## Anlass und Ziel
 
 Der erste Download und die erste Installation sind für Laien zu schwer **[Jens]**. Der Hero-Button auf vocix.de springt nur
