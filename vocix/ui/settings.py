@@ -549,10 +549,12 @@ class SettingsDialog:
 
     def _on_factory_reset(self) -> None:
         from tkinter import messagebox
-        from vocix.config import save_state
+        from vocix.config import save_state, windows_ui_language
         if not messagebox.askyesno(t("settings.title"), t("settings.confirm.factory_reset")):
             return
-        save_state({})
+        # Ohne gespeicherte Sprache gälte er beim nächsten Start als bestehender
+        # Nutzer und bekäme Deutsch.
+        save_state({"language": windows_ui_language()})
         messagebox.showinfo(t("settings.title"), t("settings.confirm.factory_reset_done"))
         self._on_cancel()
 

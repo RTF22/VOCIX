@@ -97,7 +97,7 @@ def test_damaged_state_without_backup_does_not_stop_start(isolated_state, tmp_pa
     cfg = config_module.Config.load(env_file=tmp_path / "fehlt.env")
 
     assert isinstance(cfg, config_module.Config)
-    assert config_module.load_state() == {}
+    assert config_module.load_state() == {"language": "de"}
     assert [p.read_bytes() for p in _corrupt_files(isolated_state)] == [broken]
 
 

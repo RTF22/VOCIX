@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from vocix import config as config_module
+from vocix.config import windows_ui_language  # vor dem Ersetzen in conftest.py
 
 
 @pytest.fixture
@@ -102,3 +103,65 @@ def test_config_load_defaults_when_flag_missing(isolated_state, tmp_path):
 
     cfg = config_module.Config.load(env_file=tmp_path / "does-not-exist.env")
     assert cfg.translate_to_english is False
+
+
+# ---- Startsprache -------------------------------------------------------
+
+@pytest.fixture
+def load(monkeypatch, tmp_path):
+    """Startet mit leerer .env auf einem Windows in der angegebenen Sprache."""
+    folder = tmp_path / "VOCIX"
+    monkeypatch.setattr(config_module, "STATE_FILE", folder / "state.json")
+    monkeypatch.delenv("VOCIX_LANGUAGE", raising=False)
+
+    def run(windows):
+        monkeypatch.setattr(config_module, "windows_ui_language", lambda: windows)
+        return config_module.Config.load(tmp_path / "keine.env")
+
+    def write(name, text):
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_text(text)
+
+    run.write = write
+    run.saved_state = config_module.load_state
+    return run
+
+
+@pytest.mark.parametrize("windows", ["de", "en"])
+def test_new_user_gets_the_windows_language(load, windows):
+    assert load(windows=windows).language == windows
+    assert load.saved_state()["language"] == windows
+
+
+@pytest.mark.parametrize("trace", ["history.json", "stats.json", "snippets.json", "state.json"])
+def test_existing_user_keeps_german(load, trace):
+    """Bis 1.5.3 war Deutsch voreingestellt, und wer es nie umgestellt hat, hat
+    keine gespeicherte Sprache."""
+    load.write(trace, "{}")
+    assert load(windows="en").language == "de"
+    assert load.saved_state()["language"] == "de"
+
+
+def test_language_stays_when_windows_changes(load):
+    load(windows="en")
+    assert load(windows="de").language == "en"
+
+
+def test_language_from_env_wins_and_is_not_saved(load, monkeypatch):
+    monkeypatch.setenv("VOCIX_LANGUAGE", "de")
+    assert load(windows="en").language == "de"
+    assert "language" not in load.saved_state()
+
+
+def test_empty_language_in_env_counts_as_unset(load, monkeypatch):
+    monkeypatch.setenv("VOCIX_LANGUAGE", "")
+    assert load(windows="en").language == "en"
+
+
+@pytest.mark.parametrize("language_id, expected", [
+    (0x0407, "de"), (0x0C07, "de"), (0x0807, "de"),  # Deutschland, Österreich, Schweiz
+    (0x0409, "en"), (0x040C, "en"), (0, "en"),
+])
+def test_windows_language(monkeypatch, language_id, expected):
+    monkeypatch.setattr("ctypes.windll.kernel32.GetUserDefaultUILanguage", lambda: language_id)
+    assert windows_ui_language() == expected

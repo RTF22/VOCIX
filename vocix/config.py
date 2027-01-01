@@ -1,4 +1,5 @@
 import copy
+import ctypes
 import logging
 import math
 import os
@@ -218,6 +219,25 @@ def update_state():
             logger.warning("State change not saved: state file was not readable")
 
 
+def windows_ui_language() -> str:
+    """„de“ auf einem deutschsprachigen Windows, sonst „en“."""
+    try:
+        language_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+    except (AttributeError, OSError):
+        return "en"
+    return "de" if language_id & 0x3FF == 0x07 else "en"  # untere 10 Bit = Sprache ohne Land
+
+
+def _language_without_choice() -> str:
+    """Sprache, solange keine gespeichert ist. Neue Nutzer bekommen die ihres
+    Windows. Wer VOCIX schon benutzt, behält Deutsch, die Vorgabe bis 1.5.3."""
+    try:
+        known_user = any(entry.is_file() for entry in STATE_FILE.parent.iterdir())
+    except OSError:
+        known_user = False
+    return "de" if known_user else windows_ui_language()
+
+
 # Längere Wartezeiten für die Clipboard-Synchronisation über Remote Desktop
 RDP_CLIPBOARD_DELAY = 0.2
 RDP_PASTE_DELAY = 0.4
@@ -227,7 +247,7 @@ RDP_PASTE_DELAY = 0.4
 class Config:
     # Sprache von UI und Claude-Prompts; Whisper folgt ihr, solange
     # `whisper_language_override` leer ist.
-    # Priorität: state.json > VOCIX_LANGUAGE > Default
+    # Priorität: state.json > VOCIX_LANGUAGE > Windows-Sprache beim ersten Start
     language: str = field(default_factory=lambda: os.getenv("VOCIX_LANGUAGE", "de"))
 
     # Whisper-Modell. faster-whisper akzeptiert tiny/base/small/medium/
@@ -346,7 +366,7 @@ class Config:
         """Lädt die .env-Datei und erzeugt Config aus der resultierenden Umgebung.
 
         Priorität: Prozess-Env schlägt .env-Werte (dotenv-Default `override=False`).
-        Für `language` gilt zusätzlich: state.json > env > Default.
+        Für `language` gilt zusätzlich: state.json > env > Windows-Sprache.
         Tests können stattdessen `Config(...)` direkt aufrufen und die Felder
         explizit setzen, ohne Dateisystem-Nebeneffekte.
         """
@@ -366,6 +386,10 @@ class Config:
         stored = state.get("language")
         if stored in ("de", "en"):
             config.language = stored
+        elif not os.getenv("VOCIX_LANGUAGE"):
+            config.language = _language_without_choice()
+            with update_state() as stored_state:
+                stored_state["language"] = config.language
         if isinstance(state.get("translate_to_english"), bool):
             config.translate_to_english = state["translate_to_english"]
         stored_model = state.get("whisper_model")

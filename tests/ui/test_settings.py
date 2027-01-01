@@ -333,9 +333,12 @@ def test_llm_anthropic_test_marks_validated_in_draft_not_state(root, tmp_path, m
     dlg.destroy()
 
 
-def test_expert_factory_reset_clears_state(root, tmp_path, monkeypatch):
+@pytest.mark.parametrize("windows", ["de", "en"])
+def test_expert_factory_reset_clears_state(root, tmp_path, monkeypatch, windows):
+    """Danach gilt die Windows-Sprache wie bei einem neuen Nutzer."""
     state_file = tmp_path / "state.json"
-    state_file.write_text('{"language": "en"}')
+    state_file.write_text('{"language": "en", "whisper_model": "tiny"}')
+    monkeypatch.setattr("vocix.config.windows_ui_language", lambda: windows)
     monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
     cfg = Config(language="de")
     dlg = SettingsDialog(root, config=cfg, on_apply=lambda c: None)
@@ -343,7 +346,7 @@ def test_expert_factory_reset_clears_state(root, tmp_path, monkeypatch):
     monkeypatch.setattr("tkinter.messagebox.showinfo", lambda *a, **k: None)
     dlg._on_factory_reset()
     import json
-    assert json.loads(state_file.read_text()) == {}
+    assert json.loads(state_file.read_text()) == {"language": windows}
 
 
 def test_duplicate_hotkey_blocks_save(root):

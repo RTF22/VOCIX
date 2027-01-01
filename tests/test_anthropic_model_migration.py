@@ -56,9 +56,9 @@ def test_default_model_is_active(state_file, tmp_path):
     assert _load(tmp_path).anthropic_model == DEFAULT
 
 
-def test_load_without_state_writes_no_state(state_file, tmp_path):
+def test_load_without_state_stores_only_the_language(state_file, tmp_path):
     _load(tmp_path)
-    assert not state_file.exists()
+    assert _read(state_file) == {"language": "de"}
 
 
 def test_retired_model_in_llm_block_is_migrated_and_persisted(state_file, tmp_path):
@@ -80,7 +80,7 @@ def test_retired_legacy_model_is_migrated_and_persisted(state_file, tmp_path):
     assert config.anthropic_model == DEFAULT
     assert config.llm_resolve("anthropic").model == DEFAULT
     assert _read(state_file) == {"anthropic_api_key": "sk-ant-x", "anthropic_model": DEFAULT,
-                                 "anthropic_timeout": 17.0}
+                                 "anthropic_timeout": 17.0, "language": "de"}
 
 
 @pytest.mark.parametrize("model", [

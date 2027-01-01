@@ -114,7 +114,7 @@ def test_failed_restart_keeps_this_instance(monkeypatch):
 _MAIN = """
     from vocix import main
     from vocix.stt import whisper_stt
-    single_instance._MUTEX_NAME += "-start-test"
+    single_instance._MUTEX_NAME += f"-start-test-{os.getpid()}"
 
     def start(download, dialog=None):
         with patch.multiple("vocix.main", TrayApp=MagicMock(), AudioRecorder=MagicMock(), keyboard=MagicMock()), \\
