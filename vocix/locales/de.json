@@ -106,6 +106,17 @@
   "overlay.hotkey_replaced": "{field}: „{value}“ ist ungültig — nutze „{replacement}“",
 
   "error.mic_unavailable": "Mikrofon nicht verfügbar. Bitte prüfe die Audioeinstellungen.",
+  "setup.title": "VOCIX wird eingerichtet",
+  "setup.body": "Das Sprachmodell wird einmalig geladen. Danach funktioniert das Diktat offline.",
+  "setup.progress": "{done} von {total} MB",
+  "setup.cancel": "Abbrechen",
+  "setup.cancelled": "VOCIX wird beendet. Beim nächsten Start geht der Download weiter.",
+  "setup.preparing": "Modell wird vorbereitet…",
+  "setup.ready_title": "VOCIX ist bereit",
+  "setup.ready_body": "Klicke in ein Textfeld, halte die Taste „{hotkey}“ gedrückt und sprich.",
+  "setup.ready_hint": "Andere Taste: Symbol unten rechts neben der Uhr → Einstellungen",
+  "setup.start": "Los geht’s",
+
   "error.startup_title": "VOCIX kann nicht starten",
   "error.startup.cpu": "VOCIX erfordert eine CPU mit AVX-Unterstützung (etwa Baujahr 2012 oder neuer). Die Spracherkennung (CTranslate2) konnte auf diesem Rechner nicht geladen werden.\n\nDetails: {details}",
   "error.startup.download": "Das Whisper-Modell „{model}“ konnte nicht heruntergeladen werden, und auf diesem Rechner liegt noch kein anderes.\n\nBitte prüfe die Internetverbindung und starte VOCIX neu. Das Modell wird nur einmal heruntergeladen.\n\nDetails: {details}",

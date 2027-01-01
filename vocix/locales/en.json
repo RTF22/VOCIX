@@ -106,6 +106,17 @@
   "overlay.hotkey_replaced": "{field}: “{value}” is invalid — using “{replacement}”",
 
   "error.mic_unavailable": "Microphone unavailable. Please check your audio settings.",
+  "setup.title": "Setting up VOCIX",
+  "setup.body": "The speech model is downloaded once. After that, dictation works offline.",
+  "setup.progress": "{done} of {total} MB",
+  "setup.cancel": "Cancel",
+  "setup.cancelled": "VOCIX is closing. The download continues the next time you start it.",
+  "setup.preparing": "Preparing the model…",
+  "setup.ready_title": "VOCIX is ready",
+  "setup.ready_body": "Click into a text field, hold down the “{hotkey}” key and speak.",
+  "setup.ready_hint": "Different key: icon at the bottom right next to the clock → Settings",
+  "setup.start": "Let’s go",
+
   "error.startup_title": "VOCIX cannot start",
   "error.startup.cpu": "VOCIX requires a CPU with AVX support (roughly 2012 or newer). The speech-to-text engine (CTranslate2) could not be loaded on this machine.\n\nDetails: {details}",
   "error.startup.download": "The Whisper model “{model}” could not be downloaded, and there is no other model on this computer yet.\n\nPlease check your internet connection and start VOCIX again. The model is downloaded only once.\n\nDetails: {details}",

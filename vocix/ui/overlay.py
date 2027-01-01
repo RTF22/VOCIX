@@ -49,6 +49,7 @@ class StatusOverlay:
 
     _is_recording: Callable[[], bool] | None = None
     _recording_display: tuple[str, str | None] | None = None  # Text und Badge
+    _setup_window = None  # nur beim ersten Start, siehe open_setup()
 
     def set_level_source(self, source: Callable[[], float],
                          is_recording: Callable[[], bool] | None = None) -> None:
@@ -105,7 +106,7 @@ class StatusOverlay:
         # Tcl bricht den Prozess ab, wenn das letzte Tk-Objekt in einem anderen
         # Thread freigegeben wird. Deshalb hier alles loslassen, auch Zyklen.
         self._root = self._label = self._meter_canvas = None
-        self._about_window = self._stats_window = self._settings_dialog = None
+        self._about_window = self._stats_window = self._settings_dialog = self._setup_window = None
         gc.collect()
 
     def _schedule(self, func) -> None:
@@ -347,6 +348,41 @@ class StatusOverlay:
 
         self._schedule(_open)
 
+    def open_setup(self, on_cancel: Callable[[], None]) -> None:
+        """Öffnet das Fenster für den ersten Modell-Download. `on_cancel` läuft
+        im Tk-Thread, sobald der Nutzer abbricht."""
+        def _open():
+            win = self._make_dialog("VOCIX")
+            if win is None:
+                return
+            from vocix.ui.setup_window import SetupWindow
+            # Ein langer Download soll nicht über allen anderen Fenstern liegen.
+            win.attributes("-topmost", False)
+            self._root.withdraw()
+            self._setup_window = SetupWindow(win, on_cancel=on_cancel)
+            self._center_and_focus(win)
+
+        self._schedule(_open)
+
+    def _with_setup(self, action: Callable) -> None:
+        def _run():
+            if self._setup_window is not None:
+                action(self._setup_window)
+
+        self._schedule(_run)
+
+    def setup_progress(self, done: int, total: int) -> None:
+        self._with_setup(lambda w: w.set_progress(done, total))
+
+    def setup_preparing(self) -> None:
+        self._with_setup(lambda w: w.show_preparing())
+
+    def setup_ready(self, hotkey: str) -> None:
+        self._with_setup(lambda w: w.show_ready(hotkey))
+
+    def close_setup(self) -> None:
+        self._with_setup(lambda w: w.close())
+
     def show_settings(self, config, on_apply, on_restart=None) -> None:
         """Settings-Dialog im Overlay-Tk-Thread öffnen.
 
@@ -379,6 +415,8 @@ class StatusOverlay:
             self._meter_active = False
             if self._settings_dialog is not None:
                 self._settings_dialog.destroy()
+            if self._setup_window is not None:
+                self._setup_window.close()
             if self._root:
                 self._root.quit()
                 self._root.destroy()
