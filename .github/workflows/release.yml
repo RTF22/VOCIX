@@ -1,0 +1,119 @@
+name: Release
+
+# Baut ZIP und Installer. Ein Tag v* legt damit einen Release-Entwurf an,
+# veröffentlicht wird er von Hand. Auf release/**-Branches entstehen nur die
+# beiden Dateien als Artefakte, zum Ausprobieren vor dem Tag.
+on:
+  push:
+    tags: ["v*"]
+    branches: ["release/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Version
+        id: version
+        run: |
+          read -r version numeric <<< "$(python scripts/version_info.py | tr -d '\r')"
+          test -n "$numeric"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zu __version__ $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "NUMERIC_VERSION=$numeric" >> "$GITHUB_ENV"
+
+      # Eigene Umgebung ohne Testpakete, damit sie nicht im Paket landen
+      - name: Build-Umgebung
+        run: |
+          build_env="$(cygpath -u "$RUNNER_TEMP")/vocix-build"
+          python -m venv "$build_env"
+          echo "BUILD_PYTHON=$build_env/Scripts/python.exe" >> "$GITHUB_ENV"
+          "$build_env/Scripts/python.exe" -m pip install -q -r requirements.txt pyinstaller -c requirements-lock.txt
+
+      # Mit vollem PATH packt PyInstaller DLLs aus anderen Programmen ein
+      - name: PyInstaller
+        run: |
+          windows="$(cygpath -u "$SYSTEMROOT")"
+          env PYTHONNOUSERSITE=1 PATH="$windows/System32:$windows" "$BUILD_PYTHON" -m PyInstaller vocix.spec --noconfirm --clean
+          "$BUILD_PYTHON" scripts/check_bundle.py build/vocix/COLLECT-00.toc
+          cp .env.example dist/VOCIX/.env.example
+
+      - name: ZIP
+        run: python -c "import os, shutil; shutil.make_archive(f'dist/VOCIX-v{os.environ[\"VERSION\"]}-win-x64', 'zip', 'dist', 'VOCIX')"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:VERSION" "/DNumericVersion=$env:NUMERIC_VERSION" packaging\installer\vocix.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Installer prüfen
+        shell: pwsh
+        run: ./packaging/installer/test-installer.ps1 -Setup dist/VOCIX-Setup.exe -Version $env:VERSION
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: VOCIX-zip
+          path: dist/VOCIX-v*-win-x64.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: VOCIX-setup
+          path: dist/VOCIX-Setup.exe
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      # Ohne VOCIX-Setup.exe liefe der Download auf vocix.de ins Leere
+      - name: Entwurf anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          zip="dist/VOCIX-v$VERSION-win-x64.zip"
+          test -s "$zip"
+          test -s dist/VOCIX-Setup.exe
+          sha256sum dist/*
+          options=(--draft --verify-tag)
+          if [[ "$VERSION" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "v$VERSION" "$zip" dist/VOCIX-Setup.exe "${options[@]}" \
+            --repo "$GITHUB_REPOSITORY" --title "VOCIX v$VERSION" \
+            --notes "Entwurf aus dem Workflow. Release Notes einsetzen, prüfen, dann veröffentlichen."
