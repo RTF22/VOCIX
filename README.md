@@ -44,7 +44,7 @@ Local voice dictation app for Windows 11 with a global hotkey. Capture speech, t
 - **Microphone selection** — follow the Windows default or pick a device in the settings. Headsets plugged in later work without a restart
 - **RDP mode** for Remote Desktop sessions
 - **Log file** with configurable log level
-- **Portable .exe** — no Python installation required
+- **Installer or portable ZIP** — no admin rights, no Python installation required
 
 ## Requirements
 
@@ -57,29 +57,37 @@ Local voice dictation app for Windows 11 with a global hotkey. Capture speech, t
 
 ## Installation
 
-### Option A: winget
+### Option A: Installer (recommended)
+
+1. **[Download VOCIX-Setup.exe](https://github.com/RTF22/VOCIX/releases/latest/download/VOCIX-Setup.exe)** (Windows 10/11, 64-bit, no admin rights needed)
+2. Open the file. If Windows shows "Windows protected your PC", click **More info → Run anyway**. The warning appears because VOCIX isn't digitally signed yet
+3. Follow the installer and start VOCIX
+
+On first start, VOCIX downloads the speech model once (about 500 MB).
+
+### Option B: winget
 
 ```powershell
 winget install RTF22.VOCIX
 ```
 
-### Option B: Scoop
+### Option C: Scoop
 
 ```powershell
 scoop bucket add vocix https://github.com/RTF22/scoop-vocix
 scoop install vocix
 ```
 
-### Option C: Portable .exe
+### Option D: Portable ZIP
 
-1. [Download a release](https://github.com/RTF22/VOCIX/releases)
+1. Download `VOCIX-v…-win-x64.zip` from the [latest release](https://github.com/RTF22/VOCIX/releases/latest)
 2. Extract the folder anywhere
 3. Optional: rename `.env.example` to `.env` and fill in your API key
 4. Launch `VOCIX.exe`
 
 The Whisper model (~500 MB) is downloaded automatically into the `models/` subfolder on first start.
 
-### Option D: From source
+### Option E: From source
 
 ```bash
 git clone https://github.com/RTF22/VOCIX.git
@@ -104,7 +112,7 @@ CUDA Toolkit 12 is installed.
 
 ### Build the .exe yourself
 
-Use the virtual environment from option D, otherwise PyInstaller bundles unrelated packages from your system. `requirements-lock.txt` pins the versions the releases are tested and built with (Python 3.12).
+Use the virtual environment from option E, otherwise PyInstaller bundles unrelated packages from your system. `requirements-lock.txt` pins the versions the releases are tested and built with (Python 3.12).
 
 ```bash
 pip install -r requirements.txt pyinstaller -c requirements-lock.txt
@@ -208,7 +216,7 @@ Without any configured provider, Business and Rage fall back to Clean, LaTeX ins
 
 | Problem | Solution |
 |---|---|
-| SmartScreen: "Windows protected your PC" on first launch | Click **More info → Run anyway**. The release is not code-signed. VOCIX is open source, so you can also build the .exe yourself (see above). |
+| SmartScreen: "Windows protected your PC" when opening `VOCIX-Setup.exe` or `VOCIX.exe` | Click **More info → Run anyway**. VOCIX is not digitally signed yet. VOCIX is open source, so you can also build the .exe yourself (see above). |
 | Tray icon not visible | Check hidden icons in the taskbar (arrow pointing up) |
 | "VOCIX cannot start" | The message names the cause: no internet connection for the first model download, a model folder that cannot be used, or a CPU without AVX (older than ~2012), on which VOCIX cannot run. |
 | "Model … unavailable — using …" on startup | The chosen Whisper model could not be loaded, so VOCIX uses another one that is already on your computer. Your choice is kept and tried again on the next start. |

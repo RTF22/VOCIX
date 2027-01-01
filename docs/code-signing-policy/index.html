@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code signing policy — VOCIX</title>
+<meta name="description" content="How VOCIX releases are built, who approves them, their signing status, and what data the app sends.">
+<link rel="canonical" href="https://vocix.de/code-signing-policy/">
+<link rel="alternate" hreflang="en" href="https://vocix.de/code-signing-policy/">
+<link rel="alternate" hreflang="de" href="https://vocix.de/de/code-signing-policy/">
+<link rel="alternate" hreflang="x-default" href="https://vocix.de/code-signing-policy/">
+<link rel="icon" type="image/svg+xml" href="../assets/vocix-logo.svg">
+<link rel="stylesheet" href="../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../vocix-tokens.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-body); background: var(--color-bg-light); color: var(--color-ink); line-height: 1.65; }
+a { color: inherit; text-underline-offset: 3px; }
+nav { background: var(--color-ink); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; height: 60px; }
+.logo { font-family: var(--font-display); font-size: 32px; letter-spacing: 0.05em; line-height: 1; text-decoration: none; }
+.logo .v { color: var(--color-letter-v); } .logo .o { color: var(--color-letter-o); } .logo .c { color: var(--color-letter-c); }
+.logo .i { color: var(--color-tagline-i); } .logo .x { color: #c0c8d8; }
+.lang a { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.75); text-decoration: none; padding: 6px 10px; }
+.lang a[aria-current] { background: var(--color-yellow-highlight); color: var(--color-ink); border-radius: var(--radius-sm); }
+main { max-width: 760px; margin: 0 auto; padding: 48px 24px 72px; }
+h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(38px, 7vw, 56px); letter-spacing: 0.04em; line-height: 1.05; margin-bottom: 24px; }
+h2 { font-family: var(--font-display); font-weight: 400; font-size: 28px; letter-spacing: 0.04em; margin: 36px 0 10px; }
+p, li { font-size: 16px; font-weight: 600; color: var(--color-ink-soft); }
+p + p, ul + p { margin-top: 12px; }
+ul { padding-left: 22px; } li { margin-top: 8px; }
+.stand { background: var(--color-panel); border: 3px solid var(--color-ink); border-radius: var(--radius-md); box-shadow: 5px 5px 0 var(--color-ink); padding: 18px 22px; }
+.zurueck { display: inline-block; margin-top: 40px; font-weight: 800; }
+</style>
+</head>
+<body>
+<nav>
+  <a class="logo" href="../" aria-label="VOCIX"><span class="v">V</span><span class="o">O</span><span class="c">C</span><span class="i">I</span><span class="x">X</span></a>
+  <div class="lang"><a href="./" hreflang="en" lang="en" aria-current="page">EN</a> <a href="../de/code-signing-policy/" hreflang="de" lang="de">DE</a></div>
+</nav>
+<main>
+  <h1>Code signing policy</h1>
+  <p class="stand"><strong>Status:</strong> The VOCIX files are not digitally signed yet. We plan to apply to the SignPath Foundation, which signs open source projects free of charge. Until then, Windows shows a warning when you open the installer.</p>
+
+  <h2>How releases are built</h2>
+  <p>VOCIX is open source under the <a href="https://github.com/RTF22/VOCIX/blob/main/LICENSE">MIT License</a>. GitHub builds the installer and the portable ZIP automatically from the <a href="https://github.com/RTF22/VOCIX">public source code</a>. The <a href="https://github.com/RTF22/VOCIX/actions/workflows/release.yml">build logs</a> are public, too. Downloads are offered only on the <a href="https://github.com/RTF22/VOCIX/releases">releases page</a>, through winget and through Scoop.</p>
+
+  <h2>Roles</h2>
+  <ul>
+    <li>Author and reviewer: <a href="https://github.com/RTF22">RTF22</a></li>
+    <li>Approver: <a href="https://github.com/RTF22">RTF22</a> — every release is approved by hand</li>
+  </ul>
+
+  <h2>What data VOCIX sends</h2>
+  <p>Your voice stays on your computer: speech recognition runs locally, and recordings are never uploaded. VOCIX connects to the internet only for the following:</p>
+  <ul>
+    <li><strong>GitHub:</strong> on every start, VOCIX asks whether a new version is available, and sends its own version number with the request. It downloads updates only when you click to install them.</li>
+    <li><strong>Hugging Face:</strong> on first start, and when you choose another speech model, VOCIX downloads the model files.</li>
+    <li><strong>Your AI provider:</strong> only in the Business, Rage and LaTeX modes, and only if you have set up a provider, VOCIX sends the recognized text there. If you use your own LLM server such as Ollama or LM Studio, the text goes only there. The “Test” button in the settings also contacts the provider, but without any of your text.</li>
+  </ul>
+  <p>As with any connection, these services see your IP address. Their own privacy policies apply: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>, <a href="https://huggingface.co/privacy">Hugging Face</a>, and that of your AI provider.</p>
+
+  <h2>Uninstalling</h2>
+  <p>You can remove the installed version under “Installed apps” in the Windows settings. This deletes the program and the speech models. The uninstaller asks whether your settings, snippets, history and API keys should be deleted as well.</p>
+  <p>If you use the portable ZIP, delete its folder. Settings, snippets, history and API keys are stored in <code>%APPDATA%\VOCIX</code>.</p>
+
+  <a class="zurueck" href="../#download">← Back to the download</a>
+</main>
+</body>
+</html>

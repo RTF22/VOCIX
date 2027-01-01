@@ -127,6 +127,7 @@ nav {
   padding: 12px 32px; cursor: pointer; transition: transform 80ms, box-shadow 80ms;
   display: inline-flex; align-items: center; gap: 10px;
 }
+.btn-primary svg { flex-shrink: 0; }
 .btn-primary:hover { transform: translate(-2px,-2px); box-shadow: 7px 7px 0 var(--color-ink); }
 .btn-primary:active { transform: translate(3px,3px); box-shadow: 2px 2px 0 var(--color-ink); }
 .btn-ghost {
@@ -167,7 +168,7 @@ section { padding: 88px 24px; }
 
 /* MODES */
 #modes { background: var(--color-bg-light); }
-.modes-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.modes-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
 .mode-card { border: 3px solid var(--color-ink); border-radius: var(--radius-md); box-shadow: 6px 6px 0 var(--color-ink); overflow: hidden; transition: transform 80ms, box-shadow 80ms; }
 .mode-card:hover { transform: translate(-2px,-2px); box-shadow: 8px 8px 0 var(--color-ink); }
 .mode-header { padding: 22px 24px 18px; border-bottom: 3px solid var(--color-ink); }
@@ -175,9 +176,13 @@ section { padding: 88px 24px; }
 .mode-letter-badge { font-family: var(--font-display); font-size: 22px; letter-spacing: 0.05em; color: white; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 2.5px solid var(--color-ink); border-radius: var(--radius-sm); box-shadow: 2px 2px 0 var(--color-ink); flex-shrink: 0; }
 .mode-name { font-family: var(--font-display); font-size: 36px; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1; color: white; }
 .mode-hotkey { font-family: var(--font-mono); font-size: 11px; background: rgba(0,0,0,0.25); color: rgba(255,255,255,0.85); padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid rgba(255,255,255,0.3); display: inline-block; }
+.mode-header-light .mode-letter-badge, .mode-header-light .mode-name { color: var(--color-ink); }
+.mode-header-light .mode-hotkey { background: rgba(0,0,0,0.1); color: var(--color-ink); border-color: rgba(0,0,0,0.3); }
 .mode-body { background: var(--color-bg-light); padding: 20px 24px; }
 .mode-desc { font-family: var(--font-body); font-size: 15px; font-weight: 600; color: var(--fg-secondary); line-height: 1.5; margin-bottom: 14px; }
 .mode-example { background: var(--color-panel); border: 2px solid var(--color-ink); border-radius: var(--radius-sm); padding: 12px 14px; font-family: var(--font-body); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.mode-example code { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+.mode-example img { display: block; max-width: 100%; height: auto; margin: 10px 0 4px; }
 .mode-example-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-muted); margin-bottom: 4px; }
 
 /* FEATURES */
@@ -210,10 +215,18 @@ section { padding: 88px 24px; }
 .download-title { font-family: var(--font-display); font-size: 48px; letter-spacing: 0.05em; color: white; text-transform: uppercase; -webkit-text-stroke: 1.5px rgba(0,0,0,0.2); line-height: 1; margin-bottom: 4px; }
 .download-version { font-family: var(--font-mono); font-size: 13px; color: rgba(255,255,255,0.7); }
 .download-body { background: var(--color-panel); padding: 32px 36px; }
-.req-list { list-style: none; margin-bottom: 28px; display: flex; flex-direction: column; gap: 10px; }
+.req-list { list-style: none; text-align: left; margin-bottom: 28px; display: flex; flex-direction: column; gap: 10px; }
 .req-list li { font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--color-ink); display: flex; align-items: center; gap: 10px; }
 .req-dot { width: 10px; height: 10px; background: var(--color-business); border: 2px solid var(--color-ink); border-radius: 50%; flex-shrink: 0; }
-.download-ctas { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.download-ctas { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 12px; }
+.download-info { text-align: left; font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--color-ink-soft); margin-bottom: 30px; }
+.install-steps { list-style: none; counter-reset: schritt; text-align: left; display: flex; flex-direction: column; gap: 18px; margin-bottom: 24px; scroll-margin-top: 84px; }
+.install-steps li { counter-increment: schritt; position: relative; padding-left: 54px; min-height: 38px; font-family: var(--font-body); font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--color-ink-soft); }
+.install-steps li::before { content: counter(schritt); position: absolute; left: 0; top: 0; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 22px; color: var(--color-ink); background: var(--color-yellow-highlight); border: 3px solid var(--color-ink); border-radius: 50%; }
+.install-steps strong { display: block; font-size: 17px; font-weight: 800; color: var(--color-ink); }
+.install-note { text-align: left; font-family: var(--font-body); font-size: 14px; font-weight: 600; line-height: 1.55; color: var(--color-ink-soft); margin-bottom: 24px; }
+.install-note a, .other-ways a { text-decoration: underline; text-underline-offset: 3px; }
+.other-ways { text-align: left; font-family: var(--font-body); font-size: 15px; font-weight: 700; line-height: 1.8; color: var(--color-ink); border-top: 2.5px solid var(--color-ink); padding-top: 18px; }
 
 /* FOOTER */
 footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-ink); padding: 32px 40px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
@@ -223,7 +236,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
 .footer-wordmark .c { color: var(--color-letter-c); }
 .footer-wordmark .i, .footer-wordmark .x { color: #c0c8d8; }
 .footer-copy { font-family: var(--font-body); font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.5); }
-.footer-links { display: flex; gap: 20px; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 10px 20px; }
 .footer-link { font-family: var(--font-body); font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer; transition: color 120ms; }
 .footer-link:hover { color: var(--color-yellow-highlight); }
 
@@ -284,6 +297,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
         <span class="pill" data-i18n="mit_license">MIT-Lizenz</span>
         <span class="pill">Whisper AI</span>
         <span class="pill">Claude-powered</span>
+        <span class="pill" data-i18n="pill_local_llm">Lokaler LLM-Support</span>
         <span class="pill" data-i18n="pill_ptt">Pause Push-to-Talk</span>
       </div>
     </div>
@@ -334,7 +348,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
   <div class="section-inner">
     <div class="section-label" data-i18n="modes_label">Intelligente Verarbeitung</div>
     <div class="section-title" data-i18n="modes_title">Vier Modi</div>
-    <p class="section-sub" data-i18n="modes_sub">Wählen, wie Sprache vor dem Einfügen umgewandelt wird. Modi mit Tastenkürzel sofort wechseln. Der vierte Modus, LaTeX (Ctrl+Shift+L), macht aus gesprochener Mathematik Formeln.</p>
+    <p class="section-sub" data-i18n="modes_sub">Wählen, wie Sprache vor dem Einfügen umgewandelt wird. Modi mit Tastenkürzel sofort wechseln.</p>
     <div class="modes-grid">
       <!-- Clean -->
       <div class="mode-card">
@@ -390,6 +404,27 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
             <span style="color:var(--fg-muted)" data-i18n="rage_before">"Das ist absolut inakzeptabel, ich bin so wütend über diese Verzögerung!"</span>
             <br>↓<br>
             <strong data-i18n="rage_after">"Ich möchte meine Bedenken bezüglich der Verzögerung äußern und um ein Update bitten."</strong>
+          </div>
+        </div>
+      </div>
+      <!-- LaTeX -->
+      <div class="mode-card">
+        <div class="mode-header mode-header-light" style="background: var(--color-yellow-highlight);">
+          <div class="mode-header-top">
+            <div class="mode-letter-badge" style="background: var(--color-processing);">L</div>
+            <div class="mode-name">LaTeX</div>
+          </div>
+          <span class="mode-hotkey">Ctrl+Shift+L &nbsp;·&nbsp; Claude AI</span>
+        </div>
+        <div class="mode-body">
+          <p class="mode-desc" data-i18n="latex_desc">Macht aus gesprochener Mathematik LaTeX-Code für Overleaf, Obsidian oder Jupyter. Der übrige Text bleibt unverändert. Mit Claude oder einem anderen LLM deiner Wahl.</p>
+          <div class="mode-example">
+            <div class="mode-example-label" data-i18n="example_label">Vorher → Nachher</div>
+            <span style="color:var(--fg-muted)" data-i18n="latex_before">"x gleich minus b plus minus Wurzel aus b Quadrat minus vier a c, das Ganze durch zwei a"</span>
+            <br>↓<br>
+            <code>$$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$</code>
+            <br><span data-i18n="latex_rendered">↓ in deinem Editor</span>
+            <img src="../assets/latex-formula.svg" width="238" height="70" alt="x = (−b ± √(b² − 4ac)) / 2a">
           </div>
         </div>
       </div>
@@ -450,7 +485,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
         <div class="feature-icon-box" style="background: #d1fae5;">💼</div>
         <div>
           <div class="feature-title" data-i18n="feat7_title">Portabel, winget &amp; Scoop</div>
-          <p class="feature-desc" data-i18n="feat7_desc">Per <code>winget install RTF22.VOCIX</code>, Scoop oder einfach entpacken und starten — keine Adminrechte, keine Registry. Auto-Update aus dem Tray mit SHA256-Prüfung.</p>
+          <p class="feature-desc" data-i18n="feat7_desc">Lieber ohne Installer? Nimm <code>winget install RTF22.VOCIX</code> oder Scoop. Oder entpacke das portable ZIP und starte es — keine Adminrechte, keine Registry. Auto-Update aus dem Tray mit SHA256-Prüfung.</p>
         </div>
       </div>
     </div>
@@ -493,15 +528,24 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
           <li><span class="req-dot"></span><span data-i18n="req3">Optional für Business, Rage &amp; LaTeX: Anthropic, OpenAI-kompatible API oder lokales Ollama</span></li>
         </ul>
         <div class="download-ctas">
-          <a class="btn-primary" href="https://github.com/RTF22/VOCIX/releases" target="_blank">
+          <a class="btn-primary" href="https://github.com/RTF22/VOCIX/releases/latest/download/VOCIX-Setup.exe">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span data-i18n="dl_btn">Neueste Version herunterladen</span>
-          </a>
-          <a class="btn-ghost" href="https://github.com/RTF22/VOCIX" target="_blank">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-            <span data-i18n="src_btn">Quellcode ansehen</span>
+            <span data-i18n="dl_btn">VOCIX-Setup.exe herunterladen</span>
           </a>
         </div>
+        <p class="download-info" data-i18n="dl_note">Installer · Windows 10/11 (64 Bit) · keine Adminrechte nötig</p>
+        <ol class="install-steps" id="install-steps">
+          <li><strong data-i18n="step_open_title">Datei öffnen</strong><span data-i18n="step_open_desc">Meldet der Browser, die Datei werde selten heruntergeladen, wähle „Beibehalten“.</span></li>
+          <li><strong data-i18n="step_warn_title">Windows-Warnung bestätigen</strong><span data-i18n="step_warn_desc">Klicke auf „Weitere Informationen“, dann auf „Trotzdem ausführen“. Die Warnung erscheint, weil VOCIX noch keine digitale Signatur hat.</span></li>
+          <li><strong data-i18n="step_run_title">Installieren und starten</strong><span data-i18n="step_run_desc">Beim ersten Start lädt VOCIX einmalig das Sprachmodell (rund 500 MB). Danach funktioniert die Spracherkennung offline.</span></li>
+        </ol>
+        <p class="install-note"><span data-i18n="sac_note">Ist in Windows 11 die Intelligente App-Steuerung aktiv, kann Windows VOCIX ganz blockieren, solange die Signatur fehlt.</span> <a href="code-signing-policy/" data-i18n="sac_link">Mehr zur Signatur</a></p>
+        <p class="other-ways"><span data-i18n="other_ways">Andere Wege:</span>
+          <a href="https://github.com/RTF22/VOCIX/releases/latest" target="_blank" data-i18n="other_zip">Portables ZIP</a> ·
+          <a href="https://github.com/RTF22/VOCIX/blob/main/README.de.md#option-b-winget" target="_blank">winget</a> ·
+          <a href="https://github.com/RTF22/VOCIX/blob/main/README.de.md#option-c-scoop" target="_blank">Scoop</a> ·
+          <a href="https://github.com/RTF22/VOCIX" target="_blank" data-i18n="src_btn">Quellcode</a>
+        </p>
       </div>
     </div>
   </div>
@@ -515,6 +559,7 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
     <a class="footer-link" href="https://github.com/RTF22/VOCIX" target="_blank">GitHub</a>
     <a class="footer-link" href="https://github.com/RTF22/VOCIX/releases" target="_blank" data-i18n="footer_releases">Versionen</a>
     <a class="footer-link" href="https://github.com/RTF22/VOCIX/blob/main/LICENSE" target="_blank" data-i18n="footer_license">Lizenz</a>
+    <a class="footer-link" href="code-signing-policy/">Code signing policy</a>
     <a class="footer-link" href="https://jensfricke.com/impressum/" onclick="event.preventDefault(); document.getElementById('impressum-modal').classList.add('open')" data-i18n="footer_impressum">Impressum</a>
     <a class="footer-link" href="https://jensfricke.com/datenschutz/vocix/" data-i18n="footer_datenschutz">Datenschutz</a>
   </div>
@@ -579,6 +624,14 @@ const observer = new MutationObserver(() => {
   modal.style.display = modal.classList.contains('open') ? 'flex' : 'none';
 });
 observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+
+// Nach dem Klick auf den Download die Anleitung zeigen. Verzögert und ohne
+// Seitensprung, denn der könnte den gerade startenden Download abbrechen.
+document.querySelectorAll('a[href$="/VOCIX-Setup.exe"]').forEach(a => {
+  a.addEventListener('click', () => {
+    setTimeout(() => document.getElementById('install-steps').scrollIntoView(), 300);
+  });
+});
 
 // Demo-Video: Ohne JavaScript (z. B. NoScript) bleiben die Browser-Bedienelemente
 // sichtbar, damit sich der Ton einschalten lässt. Mit JavaScript ersetzt der

@@ -18,6 +18,7 @@
     "pill_offline": "100% Offline STT",
     "pill_portable": "Portable App",
     "pill_gpu": "GPU optional",
+    "pill_local_llm": "Lokaler LLM-Support",
     "pill_ptt": "Pause Push-to-Talk",
     "how_label": "Erste Schritte",
     "how_title": "So funktioniert's",
@@ -30,7 +31,7 @@
     "step3_desc": "Der verarbeitete Text erscheint direkt an der Cursorposition — in jeder Anwendung: E-Mail, Browser, IDE, Dokument. Kein Einfügen nötig.",
     "modes_label": "Intelligente Verarbeitung",
     "modes_title": "Vier Modi",
-    "modes_sub": "Wählen, wie Sprache vor dem Einfügen umgewandelt wird. Modi mit Tastenkürzel sofort wechseln. Der vierte Modus, LaTeX (Ctrl+Shift+L), macht aus gesprochener Mathematik Formeln.",
+    "modes_sub": "Wählen, wie Sprache vor dem Einfügen umgewandelt wird. Modi mit Tastenkürzel sofort wechseln.",
     "mode_offline": "Vollständig Offline",
     "example_label": "Vorher → Nachher",
     "clean_desc": "Entfernt Laute wie \"ähm\" und \"äh\" sowie einzelne Füllwörter wie \"also\" oder \"halt\", wenn Kommas sie abtrennen. Die Bedeutung bleibt erhalten. Läuft 100% lokal.",
@@ -42,6 +43,9 @@
     "rage_desc": "Wandelt aggressive oder frustrierte Sprache in höfliche, bestimmte Kommunikation um. Bedeutung bleibt erhalten, der Ton wird sachlich. Mit Claude oder einem anderen LLM deiner Wahl.",
     "rage_before": "\"Das ist absolut inakzeptabel, ich bin so wütend über diese Verzögerung!\"",
     "rage_after": "\"Ich möchte meine Bedenken bezüglich der Verzögerung äußern und um ein Update bitten.\"",
+    "latex_desc": "Macht aus gesprochener Mathematik LaTeX-Code für Overleaf, Obsidian oder Jupyter. Der übrige Text bleibt unverändert. Mit Claude oder einem anderen LLM deiner Wahl.",
+    "latex_before": "\"x gleich minus b plus minus Wurzel aus b Quadrat minus vier a c, das Ganze durch zwei a\"",
+    "latex_rendered": "↓ in deinem Editor",
     "feat_label": "Warum VOCIX",
     "feat_title": "Durchdacht gebaut",
     "feat_sub": "Kein Cloud-Abo, keine monatlichen Kosten, kein Account. VOCIX respektiert Privatsphäre und Budget.",
@@ -58,7 +62,7 @@
     "feat6_title": "GPU-Beschleunigung &amp; Modellauswahl",
     "feat6_desc": "Whisper-Modell frei wählbar (tiny → large-v3-turbo): Geschwindigkeit oder Genauigkeit, selbst entscheiden. NVIDIA-GPU-Beschleunigung gibt es bei der Installation aus dem Quellcode — der Download läuft auf der CPU.",
     "feat7_title": "Portabel, winget &amp; Scoop",
-    "feat7_desc": "Per <code>winget install RTF22.VOCIX</code>, Scoop oder einfach entpacken und starten — keine Adminrechte, keine Registry. Auto-Update aus dem Tray mit SHA256-Prüfung.",
+    "feat7_desc": "Lieber ohne Installer? Nimm <code>winget install RTF22.VOCIX</code> oder Scoop. Oder entpacke das portable ZIP und starte es — keine Adminrechte, keine Registry. Auto-Update aus dem Tray mit SHA256-Prüfung.",
     "oss_burst": "KOSTENLOS &amp; <span>OPEN</span><br>SOURCE!",
     "oss_sub": "VOCIX steht unter der MIT-Lizenz und lebt auf GitHub. Forken, erweitern, beitragen — oder einfach nutzen. Keine Bedingungen.",
     "oss_b1": "Kein Account nötig",
@@ -72,8 +76,19 @@
     "req1": "Windows 10 oder Windows 11",
     "req2": "Mikrofon — USB oder eingebaut, alles funktioniert",
     "req3": "Optional für Business, Rage &amp; LaTeX: Anthropic, OpenAI-kompatible API oder lokales Ollama",
-    "dl_btn": "Neueste Version herunterladen",
-    "src_btn": "Quellcode ansehen",
+    "dl_btn": "VOCIX-Setup.exe herunterladen",
+    "dl_note": "Installer · Windows 10/11 (64 Bit) · keine Adminrechte nötig",
+    "src_btn": "Quellcode",
+    "step_open_title": "Datei öffnen",
+    "step_open_desc": "Meldet der Browser, die Datei werde selten heruntergeladen, wähle „Beibehalten“.",
+    "step_warn_title": "Windows-Warnung bestätigen",
+    "step_warn_desc": "Klicke auf „Weitere Informationen“, dann auf „Trotzdem ausführen“. Die Warnung erscheint, weil VOCIX noch keine digitale Signatur hat.",
+    "step_run_title": "Installieren und starten",
+    "step_run_desc": "Beim ersten Start lädt VOCIX einmalig das Sprachmodell (rund 500 MB). Danach funktioniert die Spracherkennung offline.",
+    "sac_note": "Ist in Windows 11 die Intelligente App-Steuerung aktiv, kann Windows VOCIX ganz blockieren, solange die Signatur fehlt.",
+    "sac_link": "Mehr zur Signatur",
+    "other_ways": "Andere Wege:",
+    "other_zip": "Portables ZIP",
     "footer_copy": "© 2026 RTF22 · MIT-Lizenz · Kostenlos &amp; Open Source",
     "footer_releases": "Versionen",
     "footer_impressum": "Impressum",
@@ -122,6 +137,10 @@
     [
       "      <p style=\"margin-bottom:20px;font-style:italic;color:var(--fg-muted);\">This translation is provided for convenience; the German version is legally binding.</p>\n",
       ""
+    ],
+    [
+      "blob/main/README.md#",
+      "blob/main/README.de.md#"
     ]
   ]
 }
