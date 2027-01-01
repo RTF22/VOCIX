@@ -98,6 +98,11 @@ nav {
   font-family: var(--font-display); font-size: 18px; letter-spacing: 0.05em;
   padding: 4px 16px; color: var(--color-ink); transform: rotate(2deg);
 }
+.hero-sticker { position: absolute; top: 26px; right: clamp(-76px, calc((900px - 100vw) / 2 + 22px), -18px); width: 228px; height: 228px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--font-display); letter-spacing: 0.05em; line-height: 1; text-transform: uppercase; text-align: center; color: white; transform: rotate(9deg); transition: transform 120ms; }
+.hero-sticker:hover { transform: rotate(4deg) scale(1.05); }
+.hero-sticker svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hero-sticker span { position: relative; font-size: 21px; }
+.hero-sticker .hero-sticker-version { font-size: 52px; margin: 5px 0 6px; color: var(--color-yellow-highlight); text-shadow: 3px 3px 0 var(--color-ink); }
 .hero-wordmark {
   font-family: var(--font-display); font-weight: normal; font-size: clamp(80px, 14vw, 140px);
   letter-spacing: 0.05em; line-height: 0.9; -webkit-text-stroke: 3px var(--color-ink); margin-bottom: 8px;
@@ -240,13 +245,25 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
 .footer-link { font-family: var(--font-body); font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer; transition: color 120ms; }
 .footer-link:hover { color: var(--color-yellow-highlight); }
 
+@media (max-width: 980px) {
+  .hero-sticker { top: 24px; right: -15px; width: 156px; height: 156px; }
+  .hero-sticker span { font-size: 15px; }
+  .hero-sticker .hero-sticker-version { font-size: 38px; margin: 4px 0; }
+}
 @media (max-width: 760px) {
   nav { padding: 0 16px; }
   .nav-links .nav-link { display: none; }
   .hero-card { padding: 32px 20px; }
+  .hero-sticker { top: 13px; right: -10px; width: 96px; height: 96px; }
+  .hero-sticker span { font-size: 10px; }
+  .hero-sticker .hero-sticker-version { font-size: 25px; margin: 2px 0; text-shadow: 2px 2px 0 var(--color-ink); }
   .steps-row, .modes-grid, .features-grid { grid-template-columns: 1fr; }
   section { padding: 56px 20px; }
   footer { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 380px) {
+  .hero-wordmark { font-size: 62px; -webkit-text-stroke-width: 2px; margin-bottom: 20px; }
+  .hero-free-badge { font-size: 14px; right: 16px; }
 }
 </style>
 </head>
@@ -274,6 +291,12 @@ footer { background: var(--color-brand-navy); border-top: 3px solid var(--color-
   <div class="hero-inner">
     <div class="hero-card">
       <div class="hero-free-badge" data-i18n="hero_badge">100% FREE &amp; OPEN SOURCE</div>
+      <a class="hero-sticker" href="#download">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><polygon points="115.0,-6.9 136.0,38.8 189.7,32.4 168.7,82.2 206.9,115.0 161.2,136.0 168.2,190.6 117.8,168.7 85.0,206.9 64.0,161.2 10.3,167.6 31.3,117.8 -6.9,85.0 38.8,64.0 31.8,9.4 82.2,31.3" fill="#1a1a2e" transform="translate(6 6)"/><polygon points="115.0,-6.9 136.0,38.8 189.7,32.4 168.7,82.2 206.9,115.0 161.2,136.0 168.2,190.6 117.8,168.7 85.0,206.9 64.0,161.2 10.3,167.6 31.3,117.8 -6.9,85.0 38.8,64.0 31.8,9.4 82.2,31.3" fill="#c0392b" stroke="#1a1a2e" stroke-width="4" stroke-linejoin="round"/></svg>
+        <span data-i18n="sticker_new">New version</span>
+        <span class="hero-sticker-version">1.6.0</span>
+        <span data-i18n="sticker_available">available</span>
+      </a>
       <h1 class="hero-wordmark"><span class="v">V</span><span class="o">O</span><span class="c">C</span><span class="i">I</span><span class="x">X</span><span class="visually-hidden" data-i18n="h1_suffix"> — free offline voice dictation for Windows</span></h1>
       <div class="hero-tagline-full">
         <span class="v">V</span><span class="tl-o">O</span>ice <span class="c">C</span>apture &amp; <span class="i">I</span>ntelligent e<span class="tl-x">X</span>pression
