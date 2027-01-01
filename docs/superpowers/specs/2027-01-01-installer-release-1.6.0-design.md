@@ -201,22 +201,15 @@ Schritte kommen erst mit der Zusage in den Workflow.
 
 Texte sind Arbeitsfassungen. Jens nimmt die Seite lokal im Browser ab, bevor sie online geht.
 
-**Hero**
-
-```
-   [ ⬇  Für Windows herunterladen ]   [ Auf GitHub ansehen ]
-   Installer · Windows 10/11 (64 Bit) · keine Adminrechte nötig
-   Windows warnt beim Öffnen? So geht es weiter ↓
-```
-
-Der Hauptbutton ist der Direktlink. Die zweite Zeile darunter springt zur Anleitung. Der Button „Download“ in der Navigation
-führt weiterhin zum Download-Abschnitt.
+**Hero:** bleibt, wie er ist **[Jens, nach Ansicht der Seite]**. Der Hauptbutton springt zum Download-Abschnitt. Direktlink,
+Hinweis auf den Installer und die Windows-Warnung stehen erst dort, sonst wirkt die Startansicht überladen.
 
 **Download-Abschnitt**
 
 ```
    VOCIX für Windows
    [ ⬇  VOCIX-Setup.exe herunterladen ]
+   Installer · Windows 10/11 (64 Bit) · keine Adminrechte nötig
 
    1  Datei öffnen
       Meldet der Browser, die Datei werde selten heruntergeladen: „Beibehalten“.
