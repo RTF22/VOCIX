@@ -18,7 +18,7 @@ from pathlib import Path
 
 import keyboard
 
-from vocix import __version__, i18n, single_instance, updater
+from vocix import __version__, i18n, install_info, single_instance, updater
 from vocix.audio.recorder import MAX_SECONDS, SAMPLE_RATE, AudioRecorder
 from vocix.config import DEFAULT_LOG_FILE, Config, load_state, update_state
 from vocix.history import History
@@ -209,6 +209,7 @@ class VocixApp:
 
         # Erst jetzt: Bis hierher kann der Update-Helfer noch zur alten Version zurück
         self._finish_update()
+        self._sync_install_info()
         if self._wakeword_enabled and wakeword.is_available():
             self._start_wakeword()
         for mode in ("business", "rage", "latex"):
@@ -915,6 +916,16 @@ class VocixApp:
         if updater.finish_update() is False:
             self._overlay.show_temporary(
                 t("overlay.update_rolled_back"), "error", seconds=self._LONG_NOTICE_SECONDS)
+
+    def _sync_install_info(self) -> None:
+        """Hält die Version unter „Installierte Apps“ nach einem Update aktuell."""
+        if not updater.is_frozen_bundle():
+            return
+        try:
+            if install_info.sync_display_version(__version__, updater.install_dir()):
+                logger.info("Installed version updated to %s", __version__)
+        except OSError as e:
+            logger.warning("Installed version could not be updated: %s", e)
 
     def _start_update_check(self) -> None:
         """Startet asynchronen Update-Check im Hintergrund. Silent bei Fehlern."""

@@ -2,7 +2,11 @@
 """PyInstaller spec für VOCIX — portable Standalone-App."""
 
 import os
+import sys
 import importlib
+
+sys.path.insert(0, os.path.join(SPECPATH, "scripts"))
+import version_info
 
 block_cipher = None
 
@@ -57,6 +61,7 @@ exe = EXE(
     upx=False,  # UPX-Komprimierung deaktiviert — Hauptursache für Defender-FPs (Wacatac.H!ml)
     console=False,  # Kein Konsolenfenster
     icon="logo/vocix.ico",
+    version=version_info.build(version_info.project_version(), version_info.project_copyright()),
 )
 
 coll = COLLECT(

@@ -211,6 +211,18 @@ def test_update_is_confirmed_only_after_the_model_works(starting):
     assert app._exit_code == 0 and not app.is_loading
 
 
+@pytest.mark.parametrize("packaged", [True, False])
+def test_installed_version_is_synced_by_the_packaged_app_only(starting, monkeypatch, packaged):
+    app, steps = starting
+    app._load_initial_stt = lambda: True
+    monkeypatch.setattr(main_module.updater, "is_frozen_bundle", lambda: packaged)
+    sync = MagicMock(side_effect=PermissionError("Registry gesperrt"))
+    monkeypatch.setattr(main_module.install_info, "sync_display_version", sync)
+    app._finish_start()
+    assert sync.called == packaged
+    assert steps[-1] == "warm_up latex", "ein Fehler dabei hält den Start nicht auf"
+
+
 @pytest.mark.parametrize("load", [lambda: False, MagicMock(side_effect=ValueError("unerwartet"))])
 def test_failed_start_ends_with_error_code(starting, load):
     app, steps = starting

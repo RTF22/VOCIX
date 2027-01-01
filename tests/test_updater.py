@@ -153,6 +153,8 @@ class TestCheckLatest:
             "body": "",
             "assets": [
                 {"name": "checksums.txt", "browser_download_url": "x", "digest": ""},
+                # Installer für neue Nutzer, zum Aktualisieren bleibt es beim ZIP
+                {"name": "VOCIX-Setup.exe", "browser_download_url": "x", "digest": "sha256:" + ("b" * 64)},
                 {
                     "name": "VOCIX-v0.9.0-win-x64.zip",
                     "browser_download_url": "https://example/zip",
