@@ -1,7 +1,16 @@
+import gc
 import time
 import tkinter as tk
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _free_previous_windows():
+    """Räumt Tk-Objekte des vorigen Tests im Hauptthread ab. Sammelt sie sonst der
+    Overlay-Thread eines späteren Tests ein, bricht Tcl den ganzen Testlauf ab.
+    Erst hier statt nach dem Test, weil pytest dessen Fixtures so lange festhält."""
+    gc.collect()
 
 
 @pytest.fixture
