@@ -239,6 +239,20 @@ def _language_without_choice() -> str:
     return "de" if known_user else windows_ui_language()
 
 
+# Frühere Versionen schrieben auch die Standardpfade in state.json (Log bis 1.5.4,
+# Modelle 1.5.0 bis 1.5.2). Nach einem Umzug des Programmordners zeigen sie auf den
+# alten. Fehlt dagegen das ganze Laufwerk, ist es wohl nur nicht angeschlossen.
+
+def _log_left_behind(log_file: Path) -> bool:
+    return Path(log_file.anchor).exists() and not log_file.parent.is_dir()
+
+
+def _models_left_behind(folder: Path) -> bool:
+    if folder.is_dir() or not Path(folder.anchor).exists():
+        return False
+    return not folder.parent.is_dir() or DEFAULT_MODEL_DIR.is_dir()
+
+
 # Längere Wartezeiten für die Clipboard-Synchronisation über Remote Desktop
 RDP_CLIPBOARD_DELAY = 0.2
 RDP_PASTE_DELAY = 0.4
@@ -407,14 +421,10 @@ class Config:
         # Logging / Pfade
         if isinstance(state.get("log_level"), str):
             config.log_level = state["log_level"].upper()
-        for key in ("log_file", "whisper_model_dir"):
+        for key, left_behind in (("log_file", _log_left_behind), ("whisper_model_dir", _models_left_behind)):
             v = state.get(key)
-            if isinstance(v, str) and v.strip():
+            if isinstance(v, str) and v.strip() and not left_behind(Path(v)):
                 setattr(config, key, v)
-        # Bis 1.5.4 stand auch der Standardpfad in state.json. Nach einem Umzug
-        # des Programmordners gibt es ihn nicht mehr.
-        if not Path(config.log_file).parent.is_dir():
-            config.log_file = str(DEFAULT_LOG_FILE)
 
         # UI
         v = state.get("overlay_display_seconds")

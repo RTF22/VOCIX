@@ -1,6 +1,7 @@
 import json
 import threading
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -255,3 +256,42 @@ def test_log_path_in_a_deleted_folder_falls_back(tmp_path, monkeypatch):
     assert Config.load(tmp_path / "keine.env").log_file == str(old_folder / "vocix.log")
     old_folder.rmdir()
     assert Config.load(tmp_path / "keine.env").log_file == str(DEFAULT_LOG_FILE)
+
+
+@pytest.fixture
+def load_paths(tmp_path, monkeypatch):
+    """Lädt die Konfiguration mit gespeicherten Pfaden; der Standardordner liegt in tmp_path."""
+    state_file = tmp_path / "state.json"
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+    monkeypatch.setattr("vocix.config.DEFAULT_MODEL_DIR", tmp_path / "VOCIX neu" / "models")
+    monkeypatch.setenv("VOCIX_MODEL_DIR", str(tmp_path / "VOCIX neu" / "models"))
+    monkeypatch.delenv("VOCIX_LOG_FILE", raising=False)
+
+    def load(**stored):
+        state_file.write_text(json.dumps({"language": "de"} | {k: str(v) for k, v in stored.items()}))
+        return Config.load(tmp_path / "keine.env")
+    return load
+
+
+def test_models_are_found_after_moving_the_program_folder(load_paths, tmp_path):
+    """1.5.0 bis 1.5.2 speicherten auch den Standardordner der Modelle. Wer danach
+    den alten Programmordner löscht, soll die mitgenommenen Modelle behalten."""
+    old, new = tmp_path / "VOCIX alt" / "models", tmp_path / "VOCIX neu" / "models"
+    old.mkdir(parents=True)
+    assert load_paths(whisper_model_dir=old).whisper_model_dir == str(old)
+    old.rmdir()
+    assert load_paths(whisper_model_dir=old).whisper_model_dir == str(old), "wird neu angelegt"
+    new.mkdir(parents=True)  # Modelle verschoben, Rest des alten Ordners noch da
+    assert load_paths(whisper_model_dir=old).whisper_model_dir == str(new)
+    new.rmdir()
+    old.parent.rmdir()
+    assert load_paths(whisper_model_dir=old).whisper_model_dir == str(new)
+
+
+def test_paths_on_a_disconnected_drive_are_kept(load_paths, tmp_path):
+    """Sonst gingen sie beim nächsten Speichern verloren, obwohl die Platte nur fehlt."""
+    (tmp_path / "VOCIX neu" / "models").mkdir(parents=True)
+    drive = next(f"{letter}:\\" for letter in "ZYXWVUTSRQP" if not Path(f"{letter}:\\").exists())
+    config = load_paths(whisper_model_dir=drive + "Modelle", log_file=drive + "Logs\\vocix.log")
+    assert config.whisper_model_dir == drive + "Modelle"
+    assert config.log_file == drive + "Logs\\vocix.log"
