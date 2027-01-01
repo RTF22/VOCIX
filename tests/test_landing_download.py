@@ -80,7 +80,8 @@ def test_policy_page_is_complete_and_linked(language):
     url = f"https://vocix.de/{language}code-signing-policy/"
     policy = (DOCS / language / "code-signing-policy" / "index.html").read_text(encoding="utf-8")
     assert "Code signing policy" in policy and "RTF22" in policy
-    assert all(name in policy for name in ("GitHub", "Hugging Face", "SignPath Foundation"))
+    assert all(name in policy for name in ("GitHub", "Hugging Face"))
+    assert "SignPath" not in policy, "kein Antrag geplant, also nichts ankündigen"
     assert f'<link rel="canonical" href="{url}">' in policy
     for lang, target in (("en", ""), ("de", "de/")):
         assert f'hreflang="{lang}" href="https://vocix.de/{target}code-signing-policy/"' in policy
