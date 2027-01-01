@@ -16,9 +16,9 @@ $ErrorActionPreference = 'Stop'
 $app = Join-Path $env:LOCALAPPDATA 'Programs\VOCIX'
 $data = Join-Path $env:APPDATA 'VOCIX'
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{92500733-206C-4134-A803-CF95D60EB29B}_is1'
-$startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'VOCIX.lnk'
-$desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'VOCIX.lnk'
-$autostart = Join-Path ([Environment]::GetFolderPath('Startup')) 'VOCIX.lnk'
+$startMenu = Join-Path ([Environment]::GetFolderPath('Programs', 'DoNotVerify')) 'VOCIX.lnk'
+$desktop = Join-Path ([Environment]::GetFolderPath('Desktop', 'DoNotVerify')) 'VOCIX.lnk'
+$autostart = Join-Path ([Environment]::GetFolderPath('Startup', 'DoNotVerify')) 'VOCIX.lnk'
 
 foreach ($path in $app, $data, $entry, $startMenu, $desktop, $autostart) {
     if (Test-Path -LiteralPath $path) { throw "Abbruch, hier gibt es VOCIX schon: $path" }
@@ -31,8 +31,9 @@ function Assert-That([bool] $Condition, [string] $Text) {
 }
 function Assert-Exists([string[]] $Paths) { foreach ($p in $Paths) { Assert-That (Test-Path -LiteralPath $p) "da:  $p" } }
 function Assert-Missing([string[]] $Paths) { foreach ($p in $Paths) { Assert-That (-not (Test-Path -LiteralPath $p)) "weg: $p" } }
-function Invoke-Silent([string] $Exe) {
-    $process = Start-Process -FilePath $Exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+function Invoke-Silent([string] $Exe, [string[]] $Options = @()) {
+    $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $Options
+    $process = Start-Process -FilePath $Exe -ArgumentList $arguments -PassThru -Wait
     Assert-That ($process.ExitCode -eq 0) "Exitcode 0 von $(Split-Path -Leaf $Exe)"
 }
 
@@ -40,7 +41,7 @@ Write-Host 'Erste Installation'
 Invoke-Silent (Resolve-Path -LiteralPath $Setup).Path
 Assert-Exists "$app\VOCIX.exe", "$app\_internal", $entry, $startMenu
 Assert-Missing $desktop, $autostart
-Assert-That ((Get-ItemProperty -LiteralPath $entry).DisplayVersion -eq $Version) "Version $Version in „Installierte Apps“"
+Assert-That ((Get-ItemProperty -LiteralPath $entry).DisplayVersion -eq $Version) "Version $Version unter Installierte Apps"
 Assert-That ((Get-Item -LiteralPath "$app\VOCIX.exe").VersionInfo.ProductVersion -eq $Version) "Version $Version in VOCIX.exe"
 Assert-That ((Get-Item -LiteralPath $Setup).VersionInfo.ProductVersion.Trim() -eq $Version) "Version $Version in VOCIX-Setup.exe"
 
@@ -51,9 +52,14 @@ foreach ($file in $userFiles + $oldFiles) {
     New-Item -ItemType Directory -Force (Split-Path -Parent $file) | Out-Null
     Set-Content -LiteralPath $file 'Test'
 }
-Invoke-Silent (Resolve-Path -LiteralPath $Setup).Path
-Assert-Exists ($userFiles + "$app\VOCIX.exe")
+Invoke-Silent (Resolve-Path -LiteralPath $Setup).Path '/TASKS=autostart'
+Assert-Exists ($userFiles + "$app\VOCIX.exe" + $autostart)
 Assert-Missing ($oldFiles + "$app\update-old")
+
+Write-Host 'Noch einmal, ohne Autostart'
+Invoke-Silent (Resolve-Path -LiteralPath $Setup).Path '/TASKS=""'
+Assert-Exists $userFiles
+Assert-Missing $autostart
 
 Write-Host 'Deinstallation'
 Set-Content -LiteralPath "$app\_internal\aus-update.dll" 'Test'  # kennt das Protokoll des Installers nicht

@@ -67,8 +67,8 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 [CustomMessages]
 en.StartWithWindows=Start with Windows
 de.StartWithWindows=Mit Windows starten
-en.DeleteUserData=Also delete settings, history and API keys?
-de.DeleteUserData=Auch Einstellungen, Verlauf und API-Keys löschen?
+en.DeleteUserData=Also delete settings, snippets, history and API keys?
+de.DeleteUserData=Auch Einstellungen, Snippets, Verlauf und API-Keys löschen?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
@@ -81,6 +81,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 Type: filesandordirs; Name: "{app}\update-new"
 Type: filesandordirs; Name: "{app}\update-old"
 Type: filesandordirs; Name: "{app}\update-trash"
+; Häkchen bei einer erneuten Installation entfernt
+Type: files; Name: "{userstartup}\VOCIX.lnk"; Tasks: not autostart
 
 [Files]
 Source: "{#DistDir}\VOCIX\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

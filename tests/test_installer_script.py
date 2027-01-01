@@ -32,6 +32,23 @@ def test_update_keeps_user_files():
         assert rf"{{app}}\{name}" not in removed
 
 
+def test_unchecked_autostart_removes_the_old_shortcut():
+    """Setup erneut ausgeführt, Häkchen entfernt: VOCIX darf nicht weiter mitstarten."""
+    assert r'Name: "{userstartup}\VOCIX.lnk"; Tasks: not autostart' in _section("InstallDelete")
+
+
+def test_uninstall_question_names_everything_it_deletes():
+    questions = re.findall(r"^\w+\.DeleteUserData=(.+)$", SCRIPT, re.M)
+    assert len(questions) == 2
+    assert all("Snippets" in q or "snippets" in q for q in questions), "selbst geschriebene Texte"
+
+
+def test_test_script_has_no_typographic_quotes_in_strings():
+    """PowerShell beendet eine Zeichenkette auch an „ oder “."""
+    script = (ROOT / "packaging" / "installer" / "test-installer.ps1").read_text(encoding="utf-8")
+    assert not re.search("[„“”]", script)
+
+
 def test_uninstall_removes_known_names_only():
     removed = _section("UninstallDelete")
     for name in ("_internal", "models", "vocix.log*", updater._NEW_DIR, updater._OLD_DIR, updater._TRASH_DIR):
