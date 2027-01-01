@@ -14,12 +14,13 @@ import threading
 import time
 from dataclasses import replace
 from functools import partial
+from pathlib import Path
 
 import keyboard
 
 from vocix import __version__, i18n, single_instance, updater
 from vocix.audio.recorder import MAX_SECONDS, SAMPLE_RATE, AudioRecorder
-from vocix.config import Config, load_state, update_state
+from vocix.config import DEFAULT_LOG_FILE, Config, load_state, update_state
 from vocix.history import History
 from vocix.hotkeys import HOTKEY_FIELDS, HotkeyBindError
 from vocix.i18n import t
@@ -683,6 +684,8 @@ class VocixApp:
                 if field_name in ("anthropic_api_key", "anthropic_model", "anthropic_timeout"):
                     continue
                 s[field_name] = getattr(new_config, field_name)
+            if Path(new_config.log_file) == DEFAULT_LOG_FILE:
+                del s["log_file"]  # zieht so mit dem Programmordner um
             # Neues llm-Schema (führt) — komplett aus draft.llm übernehmen
             if isinstance(new_config.llm, dict) and new_config.llm:
                 s["llm"] = new_config.llm

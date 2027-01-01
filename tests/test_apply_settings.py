@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from vocix.config import Config
+from vocix.config import DEFAULT_LOG_FILE, Config
 from vocix.main import VocixApp
 
 
@@ -220,3 +220,38 @@ def test_model_choice_survives_the_offered_restart(tmp_path, monkeypatch):
         with app._stt_reload_lock:
             pass
     assert seen == ["medium"]
+
+
+# ---- Log-Pfad ---------------------------------------------------------------
+
+@pytest.fixture
+def saved_log_file(tmp_path, monkeypatch):
+    """Speichert die Einstellungen mit diesem Log-Pfad und liefert, was in
+    state.json steht."""
+    state_file = tmp_path / "state.json"
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+
+    def save(log_file):
+        app = _make_app(Config(language="de"))
+        app.apply_settings(replace(app._config, log_file=str(log_file)))
+        return json.loads(state_file.read_text()).get("log_file")
+    return save
+
+
+def test_default_log_path_is_not_saved(saved_log_file, tmp_path):
+    """Sonst zeigte er nach einem Umzug des Programmordners auf den alten."""
+    assert saved_log_file(tmp_path / "eigenes.log") == str(tmp_path / "eigenes.log")
+    assert saved_log_file(DEFAULT_LOG_FILE) is None  # entfernt auch den alten Wert
+
+
+def test_log_path_in_a_deleted_folder_falls_back(tmp_path, monkeypatch):
+    """Bis 1.5.4 wurde auch der Standardpfad gespeichert, samt altem Ordner."""
+    state_file = tmp_path / "state.json"
+    monkeypatch.setattr("vocix.config.STATE_FILE", state_file)
+    monkeypatch.delenv("VOCIX_LOG_FILE", raising=False)
+    old_folder = tmp_path / "VOCIX alt"
+    old_folder.mkdir()
+    state_file.write_text(json.dumps({"language": "de", "log_file": str(old_folder / "vocix.log")}))
+    assert Config.load(tmp_path / "keine.env").log_file == str(old_folder / "vocix.log")
+    old_folder.rmdir()
+    assert Config.load(tmp_path / "keine.env").log_file == str(DEFAULT_LOG_FILE)

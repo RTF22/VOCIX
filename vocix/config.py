@@ -44,6 +44,7 @@ INPUT_LANGUAGES = {
 }
 
 DEFAULT_MODEL_DIR = APP_DIR / "models"
+DEFAULT_LOG_FILE = APP_DIR / "vocix.log"
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-6"
 
@@ -327,7 +328,7 @@ class Config:
     # Logging
     log_level: str = field(default_factory=lambda: os.getenv("VOCIX_LOG_LEVEL", "INFO").upper())
     log_file: str = field(default_factory=lambda: os.getenv(
-        "VOCIX_LOG_FILE", str(APP_DIR / "vocix.log")
+        "VOCIX_LOG_FILE", str(DEFAULT_LOG_FILE)
     ))
 
     # UI
@@ -410,6 +411,10 @@ class Config:
             v = state.get(key)
             if isinstance(v, str) and v.strip():
                 setattr(config, key, v)
+        # Bis 1.5.4 stand auch der Standardpfad in state.json. Nach einem Umzug
+        # des Programmordners gibt es ihn nicht mehr.
+        if not Path(config.log_file).parent.is_dir():
+            config.log_file = str(DEFAULT_LOG_FILE)
 
         # UI
         v = state.get("overlay_display_seconds")
