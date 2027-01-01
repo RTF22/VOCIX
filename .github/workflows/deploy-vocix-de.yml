@@ -31,6 +31,9 @@ jobs:
           # Das Zertifikat gilt für *.kasserver.com. FTP_SERVER muss deshalb der
           # Rechnername von All-Inkl sein, nicht vocix.de.
           security: strict
+          # Nur main lädt hoch. Von Hand auf einem anderen Branch gestartet, zeigt
+          # der Lauf bloß, was er täte, etwa nach geänderten Zugangsdaten.
+          dry-run: ${{ github.ref != 'refs/heads/main' }}
           dangerous-clean-slate: false
           exclude: |
             **/.git*
