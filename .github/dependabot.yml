@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Gesammelt in einem PR: Die Pakete hängen voneinander ab, einzeln angehoben
+  # passen sie oft nicht zusammen.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

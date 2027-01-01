@@ -104,14 +104,21 @@ CUDA Toolkit 12 is installed.
 
 ### Build the .exe yourself
 
-Use the virtual environment from option D, otherwise PyInstaller bundles unrelated packages from your system.
+Use the virtual environment from option D, otherwise PyInstaller bundles unrelated packages from your system. `requirements-lock.txt` pins the versions the releases are tested and built with (Python 3.12).
 
 ```bash
-pip install pyinstaller
+pip install -r requirements.txt pyinstaller -c requirements-lock.txt
 build_exe.bat
 ```
 
 The result lives in `dist\VOCIX\` — the whole folder is portable.
+
+### Run the tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt -c requirements-lock.txt
+python -m pytest tests -q
+```
 
 ## Configuration
 

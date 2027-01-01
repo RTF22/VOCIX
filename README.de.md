@@ -104,14 +104,21 @@ installiertem CUDA-Toolkit 12.
 
 ### .exe selbst bauen
 
-Nutze dafür die virtuelle Umgebung aus Option D, sonst packt PyInstaller fremde Pakete von deinem System mit ein.
+Nutze dafür die virtuelle Umgebung aus Option D, sonst packt PyInstaller fremde Pakete von deinem System mit ein. `requirements-lock.txt` nennt die Versionen, mit denen die Releases getestet und gebaut werden (Python 3.12).
 
 ```bash
-pip install pyinstaller
+pip install -r requirements.txt pyinstaller -c requirements-lock.txt
 build_exe.bat
 ```
 
 Ergebnis liegt in `dist\VOCIX\` — der gesamte Ordner ist portabel.
+
+### Tests ausführen
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt -c requirements-lock.txt
+python -m pytest tests -q
+```
 
 ## Konfiguration
 
