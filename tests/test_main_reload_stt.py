@@ -33,6 +33,7 @@ def _make_harness(monkeypatch, tmp_path, *, model="small", acceleration="auto"):
         _stt_reload_lock=threading.Lock(),
         _overlay=overlay,
         _tray=tray,
+        _show_download=lambda _model: None,
     )
     # Bind die echte _reload_stt-Methode aus der Klasse an die Harness.
     app._reload_stt = main_module.VocixApp._reload_stt.__get__(app)
@@ -149,7 +150,7 @@ def test_reload_keeps_settings_changed_meanwhile(monkeypatch, tmp_path):
     app, *_ = _make_harness(monkeypatch, tmp_path)
     monkeypatch.setattr("vocix.config.STATE_FILE", tmp_path / "state.json")
 
-    def _load(_config):
+    def _load(_config, **_kw):
         app._config.translate_to_english = True
         app._config.language = "en"
         return MagicMock(device="cpu")

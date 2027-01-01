@@ -4,6 +4,8 @@ Die Bindefunktionen von `keyboard` sind ersetzt, die Fakes rufen aber dieselben
 Parser auf wie das Original und werfen damit an denselben Stellen ValueError.
 """
 import json
+import threading
+import time
 from dataclasses import replace
 from unittest.mock import MagicMock
 
@@ -125,7 +127,7 @@ def start_app(monkeypatch, state_file, bound):
     for name in ("_setup_logging", "StatusOverlay", "AudioRecorder", "TextInjector",
                  "History", "Stats", "SnippetExpander", "TrayApp"):
         monkeypatch.setattr(f"vocix.main.{name}", MagicMock())
-    monkeypatch.setattr("vocix.main.load_stt", lambda _c: (MagicMock(), False))
+    monkeypatch.setattr("vocix.main.load_stt", lambda _c, **_kw: (MagicMock(), False))
     monkeypatch.setattr("vocix.main.cuda_available", lambda: False)
     monkeypatch.setattr("vocix.main.wakeword.is_available", lambda: False)
     monkeypatch.setattr("vocix.main.updater.check_async", MagicMock())
@@ -133,8 +135,12 @@ def start_app(monkeypatch, state_file, bound):
 
     def start():
         app = VocixApp()
+        running = threading.Thread(target=app.run)
+        running.start()
+        while app._stt is None or app.is_loading:
+            time.sleep(0.01)
         app._quit_event.set()
-        app.run()
+        running.join(5)
         return app
 
     yield start

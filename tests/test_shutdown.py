@@ -46,8 +46,9 @@ def _run(tmp_path, body: str) -> subprocess.CompletedProcess:
                 time.sleep(0.02)
             assert condition()
         """) + textwrap.dedent(body), encoding="utf-8")
-    env = {**os.environ, "APPDATA": str(tmp_path), "PYTHONPATH": str(Path(vocix.__file__).parents[1])}
-    return subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True, timeout=60)
+    env = {**os.environ, "APPDATA": str(tmp_path), "VOCIX_LOG_FILE": str(tmp_path / "vocix.log"),
+           "PYTHONPATH": str(Path(vocix.__file__).parents[1])}
+    return subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True, timeout=45)
 
 
 @pytest.mark.parametrize("window", ["", "app.open_settings()\nwait_for(lambda: app._overlay._settings_dialog)",
@@ -107,3 +108,62 @@ def test_failed_restart_keeps_this_instance(monkeypatch):
     app._overlay.show_temporary.assert_called_once()
     single_instance.release()
     assert single_instance._handle is None
+
+
+_MAIN = """
+    from vocix import main
+    from vocix.stt import whisper_stt
+    single_instance._MUTEX_NAME += "-start-test"
+
+    def start(download, dialog=None):
+        with patch.multiple("vocix.main", TrayApp=MagicMock(), AudioRecorder=MagicMock(), keyboard=MagicMock()), \\
+                patch("vocix.main.updater.check_async"), patch("vocix.main.updater.finish_update") as finish, \\
+                patch("vocix.main.native_dialog.show_error", dialog), \\
+                patch.object(whisper_stt, "_download", download):
+            main.main()
+"""
+
+
+def _run_main(tmp_path, body: str) -> subprocess.CompletedProcess:
+    # Leerer Modellordner: Das eingestellte Modell muss heruntergeladen werden
+    settings = f"import os\nos.environ['VOCIX_MODEL_DIR'] = {str(tmp_path / 'models')!r}\n"
+    settings += "os.environ['VOCIX_WHISPER_ACCELERATION'] = 'cpu'\n"
+    return _run(tmp_path, settings + textwrap.dedent(_MAIN) + textwrap.dedent(body))
+
+
+def test_quit_works_while_the_model_downloads(tmp_path):
+    """huggingface_hub lädt in einem Thread-Pool, auf den Python beim Beenden wartet."""
+    result = _run_main(tmp_path, """
+        from concurrent.futures import ThreadPoolExecutor
+        downloading = threading.Event()
+
+        def download(name, folder, on_progress):
+            on_progress(121_000_000, 484_000_000)
+            with ThreadPoolExecutor() as pool:
+                job = pool.submit(time.sleep, 50)
+                downloading.set()
+                job.result()
+
+        def user():
+            assert downloading.wait(20)
+            assert main.TrayApp.return_value.start.called
+            print("beenden", flush=True)
+            main.TrayApp.call_args.kwargs["on_quit"]()
+
+        threading.Thread(target=user, daemon=True).start()
+        start(download)
+        """)
+    assert result.returncode == 0, result.stderr
+    assert "beenden" in result.stdout.splitlines()
+
+
+def test_start_without_any_model_ends_with_exit_code_1(tmp_path):
+    """Daran erkennt der Update-Helfer, dass die neue Version nicht läuft."""
+    result = _run_main(tmp_path, """
+        def download(*_args):
+            raise ConnectionError("offline")
+
+        start(download, dialog=lambda title, text: print("Dialog", flush=True))
+        """)
+    assert result.returncode == 1, result.stderr
+    assert "Dialog" in result.stdout.splitlines()

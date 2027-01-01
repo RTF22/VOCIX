@@ -70,6 +70,7 @@
   "about.open_browser": "Open in browser?",
 
   "overlay.loading_model": "Loading Whisper model…",
+  "overlay.downloading_model": "Downloading Whisper model “{name}”… {percent}% of {total} MB",
   "overlay.ready": "VOCIX ready",
   "overlay.mode_switched": "Mode: {name}",
   "overlay.recording": "Recording…",

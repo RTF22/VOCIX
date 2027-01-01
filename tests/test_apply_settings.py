@@ -68,7 +68,7 @@ def test_failed_model_change_keeps_active_model(dialog_change, tmp_path):
 
 def test_successful_model_change_is_saved(dialog_change, tmp_path):
     new_stt = MagicMock(device="cpu")
-    app, state, (text, status) = dialog_change(lambda _config: new_stt)
+    app, state, (text, status) = dialog_change(lambda _config, **_kw: new_stt)
 
     wanted = ("large-v3", "auto", str(tmp_path / "neu"))
     fields = ("whisper_model", "whisper_acceleration", "whisper_model_dir")
@@ -209,7 +209,7 @@ def test_model_choice_survives_the_offered_restart(tmp_path, monkeypatch):
     monkeypatch.setattr("vocix.main.subprocess.Popen",
                         lambda *a, **k: seen.append(json.loads(state_file.read_text())["whisper_model"]))
 
-    def load(_config):
+    def load(_config, **_kw):
         loading.wait(3)
         return MagicMock(device="cpu")
 

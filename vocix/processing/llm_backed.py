@@ -8,6 +8,9 @@ das Toast-Overlay.
 from __future__ import annotations
 
 import logging
+import queue
+import threading
+import time
 from typing import Callable
 
 from vocix.config import Config
@@ -17,6 +20,8 @@ from vocix.processing.clean import CleanProcessor
 from vocix.processing.providers import ProviderError, build_provider
 
 logger = logging.getLogger(__name__)
+
+_RETRY_DELAY = 0.5
 
 FallbackCallback = Callable[[str, str], None]
 """(mode_name, reason) → wird gefeuert, wenn auf Clean-Fallback zurückgefallen wird."""
@@ -54,14 +59,59 @@ class LLMBackedProcessor(TextProcessor):
     def name(self) -> str:
         return self._name
 
+    def warm_up(self) -> None:
+        """Importiert das SDK und baut den Client, damit das erste Diktat nicht
+        darauf wartet. Gehört in einen Hintergrund-Thread."""
+        try:
+            build_provider(self._config.llm_provider_for(self._mode))
+        except Exception as e:  # nicht eingerichtet: meldet sich beim Diktat
+            logger.debug("%s: provider not prepared: %s", self._name, e)
+
+    def _complete(self, text: str) -> str:
+        """Fragt das LLM, höchstens bis zum eingestellten Zeitlimit.
+
+        Die Timeouts der SDKs gelten je Netzwerkschritt und Versuch. Eine feste
+        Frist gibt es nur mit einem eigenen Thread, der notfalls zurückbleibt."""
+        config = self._config.llm_provider_for(self._mode)
+        system = t(self._prompt_key)
+        seconds = config.timeout_for(text)
+        start = time.monotonic()
+        answer: queue.SimpleQueue = queue.SimpleQueue()
+
+        def ask() -> str:
+            provider = build_provider(config)
+            try:
+                return provider.complete(system=system, user=text)
+            except ProviderError as e:
+                # Spät gescheitert: Für einen zweiten Versuch bliebe zu wenig Zeit
+                if not e.transient or time.monotonic() - start > seconds / 2:
+                    raise
+                logger.info("%s: %s — trying once more", self._name, e)
+            time.sleep(_RETRY_DELAY)
+            return provider.complete(system=system, user=text)
+
+        def run() -> None:
+            try:
+                answer.put((ask(), None))
+            except Exception as e:
+                answer.put((None, e))
+
+        threading.Thread(target=run, name="LLM", daemon=True).start()
+        try:
+            result, error = answer.get(timeout=seconds)
+        except queue.Empty:
+            raise ProviderError(f"no answer within {seconds:.0f} s") from None
+        if error is not None:
+            raise error
+        return result
+
     def process(self, text: str) -> str:
         self.last_error = None
         if not text.strip():
             return text
 
         try:
-            provider = build_provider(self._config.llm_provider_for(self._mode))
-            return provider.complete(system=t(self._prompt_key), user=text)
+            return self._complete(text)
         except ProviderError as e:
             logger.info("%s: provider failed (%s) — falling back to %s",
                         self._name, e, self._fallback.name)

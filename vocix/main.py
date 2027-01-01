@@ -14,6 +14,7 @@ import threading
 import time
 from dataclasses import replace
 from functools import partial
+from typing import Callable
 
 import keyboard
 
@@ -33,6 +34,7 @@ from vocix.processing.clean import CleanProcessor
 from vocix.processing.latex import LatexProcessor
 from vocix.processing.providers import ModelNotFoundError
 from vocix.processing.rage import RageProcessor
+from vocix.stt.base import STTEngine
 from vocix.stt.whisper_stt import (
     WhisperSTT, cuda_available, load_any_local_stt, load_failure_reason, load_stt,
 )
@@ -117,13 +119,14 @@ class VocixApp:
 
         # Komponenten
         self._overlay = StatusOverlay(self._config)
-        self._overlay.show(t("overlay.loading_model"), "processing")
+        self._loading_text = t("overlay.loading_model")
+        self._overlay.show(self._loading_text, "processing")
 
         self._recorder = AudioRecorder(self._config, on_limit=self._on_record_limit)
         self._overlay.set_level_source(
             lambda: self._recorder.current_level, is_recording=lambda: self._recorder.is_recording)
         self._startup_notice: str | None = None
-        self._load_initial_stt()
+        self._stt: STTEngine | None = None  # lädt _finish_start
         self._stt_reload_lock = threading.Lock()
         self._injector = TextInjector(self._config)
         self._history = History()
@@ -167,6 +170,32 @@ class VocixApp:
             on_open_settings=self.open_settings,
         )
 
+    _exit_code = 0
+
+    @property
+    def is_loading(self) -> bool:
+        """Ob gerade ein Modell geladen oder heruntergeladen wird."""
+        return self._stt_reload_lock.locked()
+
+    def _finish_start(self) -> None:
+        """Lädt das Modell und macht VOCIX bereit. Läuft im Hintergrund, damit
+        das Tray auch während eines langen Downloads reagiert. Hält bis zum Ende
+        des Ladens `_stt_reload_lock`, den der Aufrufer vorher nimmt."""
+        try:
+            loaded = self._load_initial_stt()
+        except Exception:
+            logger.critical("Start failed", exc_info=True)
+            loaded = False
+        finally:
+            self._stt_reload_lock.release()
+        if self._quit_event.is_set():
+            return
+        if not loaded:
+            self._exit_code = 1
+            self._quit()
+            return
+
+        self._tray.refresh()  # Haken beim geladenen Modell
         if self._startup_notice:
             self._overlay.show_temporary(self._startup_notice, "error", seconds=self._LONG_NOTICE_SECONDS)
         else:
@@ -176,17 +205,39 @@ class VocixApp:
         logger.info("VOCIX ready — mode: %s | language: %s",
                     self._current_mode, self._config.language)
 
-    def _load_initial_stt(self) -> None:
+        # Erst jetzt: Bis hierher kann der Update-Helfer noch zur alten Version zurück
+        self._finish_update()
+        if self._wakeword_enabled and wakeword.is_available():
+            self._start_wakeword()
+        for mode in ("business", "rage", "latex"):
+            self._processors[mode].warm_up()
+
+    def _show_download(self, model: str) -> Callable[[int, int], None]:
+        """Liefert den Callback, der den Fortschritt im Overlay anzeigt."""
+        shown = -1
+
+        def show(done: int, total: int) -> None:
+            nonlocal shown
+            percent = min(100, done * 100 // total)
+            if percent == shown or self._quit_event.is_set():
+                return
+            shown = percent
+            self._loading_text = t("overlay.downloading_model", name=model, percent=percent,
+                                   total=round(total / 1_000_000))
+            self._overlay.show(self._loading_text, "processing")
+        return show
+
+    def _load_initial_stt(self) -> bool:
         """Lädt das eingestellte Modell, notfalls ein anderes von der Platte.
 
-        Klappt beides nicht, nennt ein Dialog die Ursache und VOCIX endet. Das
+        Klappt beides nicht, nennt ein Dialog die Ursache und es kommt False. Das
         Ausweichmodell gilt nur für diesen Lauf: In state.json bleibt der Wunsch
         des Nutzers stehen, damit er beim nächsten Start wieder versucht wird.
         """
         config = self._config
         wanted, folder = config.whisper_model, config.whisper_model_dir
         try:
-            self._stt, fell_back_to_cpu = load_stt(config)
+            self._stt, fell_back_to_cpu = load_stt(config, on_progress=self._show_download(wanted))
         except Exception as e:
             reason = load_failure_reason(e)
             logger.critical("Failed to load Whisper model '%s' (%s): %s", wanted, reason, e, exc_info=True)
@@ -197,19 +248,20 @@ class VocixApp:
                     t(f"error.startup.{reason}", model=wanted, folder=folder,
                       log=config.log_file, details=str(e)[:200]),
                 )
-                sys.exit(1)
+                return False
             logger.warning("Using local model '%s' from %s instead", config.whisper_model, config.whisper_model_dir)
             self._stt = fallback
             if config.whisper_model == wanted:
                 self._startup_notice = t("overlay.model_dir_fallback")
             else:
                 self._startup_notice = t("overlay.model_fallback", wanted=wanted, active=config.whisper_model)
-            return
+            return True
         if fell_back_to_cpu:
             logger.warning("GPU path unavailable — switched permanently to CPU")
             with update_state() as state:
                 state["whisper_acceleration"] = "cpu"
             self._startup_notice = t("overlay.gpu_unavailable")
+        return True
 
     def _wire_llm_fallback(self) -> None:
         """Verkabelt den Fallback-Hinweis der LLM-Modi. Er wird nur vorgemerkt:
@@ -286,7 +338,8 @@ class VocixApp:
             try:
                 self._overlay.show(t("overlay.loading_model_named", name=target_model), "processing")
                 try:
-                    new_stt = WhisperSTT(replace(self._config, **changes))
+                    new_stt = WhisperSTT(replace(self._config, **changes),
+                                         on_progress=self._show_download(target_model))
                 except Exception as e:
                     logger.error("Model switch failed (model=%s, accel=%s): %s",
                                  target_model, target_accel, e, exc_info=True)
@@ -357,6 +410,8 @@ class VocixApp:
                     # Unter dem Lock: Die Verarbeitung zeigt ihr Ergebnis danach
                     # an, der Hinweis bleibt also nicht stehen.
                     self._overlay.show(t("overlay.busy"), "processing")
+                elif self._stt is None:
+                    self._overlay.show(self._loading_text, "processing")
         if not self._ignore_held_key:
             self._on_record_start()
 
@@ -370,7 +425,7 @@ class VocixApp:
         self._on_record_stop(limit_reached=True)
 
     def _on_record_start(self) -> None:
-        if self._recorder.is_recording:
+        if self._recorder.is_recording or self._stt is None:
             return
         with self._state_lock:
             if self._processing:
@@ -831,13 +886,13 @@ class VocixApp:
             on_update_found=self._tray.set_update_available,
         )
 
-    def run(self) -> None:
+    def run(self) -> int:
+        """Läuft bis zum Beenden und liefert den Exit-Code."""
         self._tray.start()
         self._register_hotkeys()
-        threading.Thread(target=self._finish_update, name="FinishUpdate", daemon=True).start()
         self._start_update_check()
-        if self._wakeword_enabled and wakeword.is_available():
-            self._start_wakeword()
+        self._stt_reload_lock.acquire()
+        threading.Thread(target=self._finish_start, name="Start", daemon=True).start()
 
         logger.info("VOCIX running. To quit: tray icon -> Quit")
         try:
@@ -848,6 +903,7 @@ class VocixApp:
                 pass
         except KeyboardInterrupt:
             self._quit()
+        return self._exit_code
 
 
 def _notify_already_running() -> None:
@@ -867,7 +923,13 @@ def main():
         _notify_already_running()
         return
     app = VocixApp()
-    app.run()
+    exit_code = app.run()
+    if app.is_loading:
+        # Python wartet beim Beenden auf die Download-Threads von huggingface_hub.
+        # Der nächste Start setzt den Download fort.
+        logging.shutdown()
+        os._exit(exit_code)
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":

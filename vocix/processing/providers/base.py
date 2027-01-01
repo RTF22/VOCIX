@@ -13,6 +13,20 @@ class ProviderError(Exception):
     auf diese Klasse, damit der Aufrufer nur einen Typ kennen muss.
     """
 
+    transient = False
+    """Ob ein zweiter Versuch lohnt: Anbieter überlastet oder Verbindung abgerissen."""
+
+    @classmethod
+    def from_sdk(cls, prefix: str, error: Exception) -> "ProviderError":
+        """Für die SDKs von Anthropic und OpenAI, deren Fehlerklassen gleich heißen."""
+        result = cls(f"{prefix}: {error}")
+        status = getattr(error, "status_code", None)
+        if isinstance(status, int):
+            result.transient = status == 429 or status >= 500
+        else:  # nicht APITimeoutError: Die Zeit ist dann schon abgelaufen
+            result.transient = type(error).__name__ == "APIConnectionError"
+        return result
+
 
 class ModelNotFoundError(ProviderError):
     """Der Anbieter kennt das eingestellte Modell nicht (mehr).
@@ -34,7 +48,7 @@ class TruncatedResponseError(ProviderError):
 _USUAL_CHARS = 1500
 
 
-@dataclass
+@dataclass(frozen=True)
 class ProviderConfig:
     """In-Memory-Repräsentation eines Provider-Slots aus state.json."""
     kind: str                # "anthropic" | "openai" | "ollama"

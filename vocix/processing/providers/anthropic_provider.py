@@ -50,7 +50,9 @@ class AnthropicProvider(LLMProvider):
             raise ProviderError(f"anthropic package not installed: {e}") from e
 
         self._config = config
-        self._client = anthropic.Anthropic(api_key=config.api_key, timeout=config.timeout)
+        self._client = anthropic.Anthropic(
+            api_key=config.api_key, timeout=config.timeout,
+            max_retries=0)  # über einen zweiten Versuch entscheidet LLMBackedProcessor
 
     def complete(self, *, system: str, user: str, max_tokens: int | None = None) -> str:
         # Denken lässt sich bei aktuellen Modellen nicht abschalten, `thinking`
@@ -70,7 +72,7 @@ class AnthropicProvider(LLMProvider):
         except Exception as e:
             if is_model_not_found(e):
                 raise ModelNotFoundError(self._config.model) from e
-            raise ProviderError(f"Anthropic API error: {e}") from e
+            raise ProviderError.from_sdk("Anthropic API error", e) from e
 
         # Vor dem Inhalt prüfen: Eine Ablehnung kann angefangenen Text enthalten.
         if getattr(response, "stop_reason", None) == "refusal":

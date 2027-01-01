@@ -272,30 +272,33 @@ def test_cublas_from_the_pip_package_is_used(monkeypatch, tmp_path):
 
 @pytest.fixture
 def gpu_fails_while_transcribing(monkeypatch):
-    """Das Modell lädt auf der GPU, erst das Rechnen scheitert.
+    """Das Modell lädt auf der GPU, erst das Rechnen scheitert, und zwar ab der
+    Transkription Nummer `works` + 1.
 
     Wie bei faster-whisper kommt der Fehler beim Durchlaufen der Segmente.
     """
-    devices = []
+    state = SimpleNamespace(devices=[], works=0)
 
     class _Model:
         def __init__(self, *_args, device, **_kwargs):
             self.device = device
-            devices.append(device)
+            state.devices.append(device)
 
         def transcribe(self, _audio, **_kwargs):
             return self._segments(), SimpleNamespace(language="de", language_probability=0.9)
 
         def _segments(self):
             if self.device == "cuda":
-                raise RuntimeError("CUDA failed with error out of memory")
+                state.works -= 1
+                if state.works < 0:
+                    raise RuntimeError("CUDA failed with error out of memory")
             yield SimpleNamespace(text="Guten Morgen")
 
     fake_module = types.ModuleType("faster_whisper")
     fake_module.WhisperModel = _Model
     monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
     sys.modules.pop("vocix.stt.whisper_stt", None)
-    return devices
+    return state
 
 
 def test_forced_gpu_without_cuda_falls_back_while_loading(gpu_fails_while_transcribing, tmp_path, monkeypatch):
@@ -309,15 +312,24 @@ def test_forced_gpu_without_cuda_falls_back_while_loading(gpu_fails_while_transc
     assert (stt.device, fell_back) == ("cpu", True)
 
 
+def test_gpu_that_cannot_compute_is_noticed_while_loading(gpu_fails_while_transcribing, tmp_path, monkeypatch):
+    """Nicht erst beim ersten Diktat."""
+    import vocix.stt.whisper_stt as mod
+    monkeypatch.setattr(mod, "cuda_available", lambda: True)
+    stt, fell_back = mod.load_stt(_make_config(translate=False, tmp_path=tmp_path))
+    assert (stt.device, fell_back) == ("cpu", True)
+
+
 def test_dictation_is_repeated_on_cpu_when_gpu_fails(gpu_fails_while_transcribing, tmp_path, monkeypatch):
     import vocix.stt.whisper_stt as mod
+    gpu_fails_while_transcribing.works = 1  # die Probe beim Laden
     monkeypatch.setattr(mod, "cuda_available", lambda: True)
     stt = mod.WhisperSTT(_make_config(translate=False, tmp_path=tmp_path))
 
     assert stt.transcribe(np.zeros(16000, dtype=np.float32)) == "Guten Morgen"
     assert stt.device == "cpu"
     stt.transcribe(np.zeros(16000, dtype=np.float32))
-    assert gpu_fails_while_transcribing == ["cuda", "cpu"]  # kein neuer Versuch je Diktat
+    assert gpu_fails_while_transcribing.devices == ["cuda", "cpu"]  # kein neuer Versuch je Diktat
 
 
 def test_error_on_cpu_is_not_repeated(whisper_stub, tmp_path):

@@ -100,10 +100,8 @@ def test_request_body_for_default_model(api):
       "claude-fable-5-2"), {"effort": "low"}),
 ])
 def test_effort_only_for_the_5_family(api, models, expected):
-    provider = _provider()
     for model in models:
-        provider._config.model = model
-        provider.complete(system="sys", user="hallo")
+        _provider(model).complete(system="sys", user="hallo")
     assert [(r["model"], r.get("output_config")) for r in api.requests] == [
         (model, expected) for model in models]
 

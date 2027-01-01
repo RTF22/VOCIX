@@ -21,7 +21,8 @@ class OpenAICompatibleProvider(LLMProvider):
             raise ProviderError(f"openai package not installed: {e}") from e
 
         self._config = config
-        kwargs = {"api_key": config.api_key, "timeout": config.timeout}
+        kwargs = {"api_key": config.api_key, "timeout": config.timeout,
+                  "max_retries": 0}  # über einen zweiten Versuch entscheidet LLMBackedProcessor
         if config.base_url:
             kwargs["base_url"] = config.base_url
         self._client = openai.OpenAI(**kwargs)
@@ -42,7 +43,7 @@ class OpenAICompatibleProvider(LLMProvider):
                 **options,
             )
         except Exception as e:
-            raise ProviderError(f"OpenAI API error: {e}") from e
+            raise ProviderError.from_sdk("OpenAI API error", e) from e
 
         choices = getattr(response, "choices", None)
         if not choices:

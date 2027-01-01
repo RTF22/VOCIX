@@ -2,16 +2,24 @@ import ctypes
 import errno
 import importlib.util
 import logging
+import os
 import sys
+import threading
 from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
-from faster_whisper import WhisperModel
 
-from vocix.config import DEFAULT_MODEL_DIR, Config
-from vocix.stt.base import STTEngine
+# Liest huggingface_hub beim Import. Über Xet käme nur etwa alle 65 MB eine
+# Fortschrittsmeldung, auf langsamen Leitungen also minutenlang keine.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
+from faster_whisper import WhisperModel  # noqa: E402
+
+from vocix.config import DEFAULT_MODEL_DIR, Config  # noqa: E402
+from vocix.stt.base import STTEngine  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +29,13 @@ _MODELS_BY_SIZE = ("tiny", "base", "small", "medium", "large-v3-turbo", "large-v
 _PF_AVX_INSTRUCTIONS_AVAILABLE = 39  # Win32 IsProcessorFeaturePresent
 
 _CUBLAS_DLL = "cublas64_12.dll"  # dieser Name steht fest in der ctranslate2.dll
+
+
+ProgressCallback = Callable[[int, int], None]
+"""(geladene Bytes, Bytes insgesamt), aus mehreren Threads aufgerufen."""
+
+# Vorher kennt huggingface_hub erst die Größe der kleinen Begleitdateien
+_MIN_PROGRESS_BYTES = 10_000_000
 
 
 class ModelDirError(OSError):
@@ -123,7 +138,38 @@ def _resolve_device(acceleration: str) -> tuple[str, str]:
     return "cpu", "int8"
 
 
-def load_stt(config: Config, *, local_only: bool = False) -> tuple["WhisperSTT", bool]:
+def _download(name: str, folder: str, on_progress: ProgressCallback | None) -> None:
+    """Lädt ein Modell in den Cache-Ordner, aus dem WhisperModel es liest.
+
+    Wie faster_whisper.download_model, das aber keinen Fortschritt meldet. Ein
+    abgebrochener Download wird fortgesetzt."""
+    import huggingface_hub
+    from faster_whisper.utils import _MODELS
+    from tqdm import tqdm
+
+    lock = threading.Lock()
+
+    class Progress(tqdm):
+        def __init__(self, *args, **kwargs):
+            self._counts_bytes = kwargs.get("unit") == "B"  # der andere Balken zählt Dateien
+            super().__init__(*args, **{**kwargs, "disable": True})  # keine Ausgabe auf der Konsole
+
+        def update(self, n=1):
+            if not self._counts_bytes:
+                return
+            with lock:
+                self.n += n or 0
+                done, total = self.n, self.total or 0
+            if on_progress is not None and total >= _MIN_PROGRESS_BYTES:
+                on_progress(done, total)
+
+    huggingface_hub.snapshot_download(
+        _MODELS.get(name, name), cache_dir=folder, tqdm_class=Progress,
+        allow_patterns=["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"])
+
+
+def load_stt(config: Config, *, local_only: bool = False,
+             on_progress: ProgressCallback | None = None) -> tuple["WhisperSTT", bool]:
     """Lädt WhisperSTT und fällt bei Fehler auf dem GPU-Pfad einmalig auf CPU zurück.
 
     Die Entscheidung fällt am effektiv aufgelösten Device, nicht am
@@ -139,7 +185,7 @@ def load_stt(config: Config, *, local_only: bool = False) -> tuple["WhisperSTT",
     """
     device, _ = _resolve_device(config.whisper_acceleration)
     try:
-        return WhisperSTT(config, local_only=local_only), False
+        return WhisperSTT(config, local_only=local_only, on_progress=on_progress), False
     except Exception as e:
         if device == "cpu" or load_failure_reason(e) in ("download", "model_dir"):
             raise
@@ -148,7 +194,7 @@ def load_stt(config: Config, *, local_only: bool = False) -> tuple["WhisperSTT",
             device, exc_info=True,
         )
         config.whisper_acceleration = "cpu"
-        return WhisperSTT(config, local_only=local_only), True
+        return WhisperSTT(config, local_only=local_only, on_progress=on_progress), True
 
 
 def load_any_local_stt(config: Config) -> "WhisperSTT | None":
@@ -180,7 +226,8 @@ def load_any_local_stt(config: Config) -> "WhisperSTT | None":
 class WhisperSTT(STTEngine):
     """Speech-to-Text mit faster-whisper (CTranslate2)."""
 
-    def __init__(self, config: Config, *, local_only: bool = False):
+    def __init__(self, config: Config, *, local_only: bool = False,
+                 on_progress: ProgressCallback | None = None):
         self._config = config
         model_dir = Path(config.whisper_model_dir)
         try:
@@ -193,9 +240,10 @@ class WhisperSTT(STTEngine):
             raise RuntimeError("No usable NVIDIA GPU: device or cuBLAS missing")
         self._model_name = config.whisper_model
         self._model_dir = str(model_dir)
-        self._load(device, compute_type, local_only=local_only)
+        self._load(device, compute_type, local_only=local_only, on_progress=on_progress)
 
-    def _load(self, device: str, compute_type: str, *, local_only: bool) -> None:
+    def _load(self, device: str, compute_type: str, *, local_only: bool,
+              on_progress: ProgressCallback | None = None) -> None:
         logger.info(
             "Loading Whisper model '%s' (device=%s, compute=%s, dir=%s)...",
             self._model_name, device, compute_type, self._model_dir,
@@ -205,15 +253,16 @@ class WhisperSTT(STTEngine):
         # (Startup → Ausweichmodell oder Dialog) oder nur ein Toast (Laufzeit-Wechsel).
         #
         # Erst offline laden — spart bei jedem Start einen HEAD-Request gegen
-        # HuggingFace. Der zweite Versuch lädt ein fehlendes Modell herunter
-        # und vervollständigt einen abgebrochenen Download. Letzterer meldet
-        # sich als RuntimeError von CTranslate2 („Unable to open file …“).
+        # HuggingFace. Nur ein fehlendes oder unvollständiges Modell wird
+        # heruntergeladen. Letzteres meldet sich als RuntimeError von
+        # CTranslate2 („Unable to open file …“).
         options = {
             "device": device, "compute_type": compute_type, "download_root": self._model_dir,
+            "local_files_only": True,
         }
         model = None
         try:
-            model = WhisperModel(self._model_name, local_files_only=True, **options)
+            model = WhisperModel(self._model_name, **options)
             logger.info("Whisper model loaded offline from cache")
         except Exception as e:
             if local_only:
@@ -222,7 +271,13 @@ class WhisperSTT(STTEngine):
         # Außerhalb des except-Blocks, sonst hinge der Fehler von oben als
         # Ursache an einem neuen und load_failure_reason läge falsch.
         if model is None:
+            _download(self._model_name, self._model_dir, on_progress)
             model = WhisperModel(self._model_name, **options)
+        if device == "cuda":
+            # CUDA-Bibliotheken lädt CTranslate2 erst beim Rechnen. Ein Fehler soll
+            # hier auffallen, nicht beim ersten Diktat. Wärmt die GPU zugleich vor.
+            segments, _ = model.transcribe(np.zeros(16000, dtype=np.float32), language="en", beam_size=1)
+            list(segments)
         self._model = model
         self._device = device
         self._compute_type = compute_type
