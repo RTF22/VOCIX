@@ -553,8 +553,8 @@ class SettingsDialog:
         if not messagebox.askyesno(t("settings.title"), t("settings.confirm.factory_reset")):
             return
         # Ohne gespeicherte Sprache gälte er beim nächsten Start als bestehender
-        # Nutzer und bekäme Deutsch.
-        save_state({"language": windows_ui_language()})
+        # Nutzer und bekäme Deutsch. Eine Sprache in der .env soll aber wirken.
+        save_state({} if os.getenv("VOCIX_LANGUAGE") else {"language": windows_ui_language()})
         messagebox.showinfo(t("settings.title"), t("settings.confirm.factory_reset_done"))
         self._on_cancel()
 

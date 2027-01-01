@@ -347,6 +347,11 @@ def test_expert_factory_reset_clears_state(root, tmp_path, monkeypatch, windows)
     dlg._on_factory_reset()
     import json
     assert json.loads(state_file.read_text()) == {"language": windows}
+    # Wer die Sprache in der .env festlegt, behält sie
+    monkeypatch.setenv("VOCIX_LANGUAGE", "en")
+    dlg = SettingsDialog(root, config=cfg, on_apply=lambda c: None)
+    dlg._on_factory_reset()
+    assert "language" not in json.loads(state_file.read_text())
 
 
 def test_duplicate_hotkey_blocks_save(root):
