@@ -139,6 +139,11 @@ def start_app(monkeypatch, state_file, bound):
         running.start()
         while app._stt is None or app.is_loading:
             time.sleep(0.01)
+        # Die Hinweise kommen erst nach dem Laden. Ein früheres Beenden würde sie abschneiden.
+        for thread in threading.enumerate():
+            if thread.name == "Start":
+                thread.join(10)
+                assert not thread.is_alive()
         app._quit_event.set()
         running.join(5)
         return app

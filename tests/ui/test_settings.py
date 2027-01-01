@@ -458,16 +458,17 @@ def test_scrollbar_appears_only_when_content_does_not_fit(root, base_config):
     wenn der Tab-Inhalt nicht mehr passt."""
     dlg = SettingsDialog(root, config=base_config, on_apply=lambda c: None)
     win = dlg._win
-    llm = dlg._tab_llm
-    dlg.notebook.select(1)
+    # Der höchste Tab (KI-Provider) passt auf kleinen Bildschirmen nicht ganz
+    tab = dlg._tab_basics
+    dlg.notebook.select(0)
     win.update_idletasks()
     win.update()
-    assert llm._bar_visible is False
+    assert tab._bar_visible is False
 
-    win.geometry("700x400")
+    win.geometry("700x300")
     win.update_idletasks()
     win.update()
-    assert llm._bar_visible is True
+    assert tab._bar_visible is True
     dlg.destroy()
 
 
