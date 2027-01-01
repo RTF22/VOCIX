@@ -247,6 +247,8 @@ vocix/
 │   ├── passthrough.py   # Reine Transkription (LaTeX-Fallback)
 │   └── providers/       # Anthropic / OpenAI-kompatibel / Ollama Backends
 ├── output/injector.py   # Clipboard-basierte Texteinfügung
+├── output/clipboard.py  # Zwischenablage mit allen Formaten sichern und wiederherstellen
+├── output/window.py     # Prüft das Zielfenster
 └── ui/
     ├── tray.py          # System Tray mit Mikrofon-Icon
     ├── overlay.py       # Status-Overlay (tkinter)

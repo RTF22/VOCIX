@@ -103,6 +103,14 @@ def test_result_replaces_the_busy_message(app, clock):
     assert pressed and _shown(app)[-1] == t("overlay.inserted")
 
 
+def test_target_window_is_the_one_at_the_end_of_recording(app, clock):
+    app._on_record_key_down()
+    app._injector.remember_target.assert_not_called()
+    app._on_record_key_up()
+    app._injector.remember_target.assert_called_once()
+    _wait_until_idle(app)
+
+
 def test_limit_inserts_what_was_said_and_says_so(app, clock):
     app._on_record_key_down()
     app._on_record_limit()

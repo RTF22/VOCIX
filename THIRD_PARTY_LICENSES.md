@@ -19,7 +19,6 @@ VOCIX's own source code is covered by the [MIT License](LICENSE).
 | sounddevice | MIT | https://github.com/spatialaudio/python-sounddevice |
 | numpy | BSD-3-Clause | https://numpy.org/ |
 | keyboard | MIT | https://github.com/boppreh/keyboard |
-| pyperclip | BSD-3-Clause | https://github.com/asweigart/pyperclip |
 | pystray | LGPL-3.0 | https://github.com/moses-palmer/pystray |
 | Pillow | MIT-CMU (HPND) | https://python-pillow.org/ |
 | anthropic | MIT | https://github.com/anthropics/anthropic-sdk-python |
@@ -69,7 +68,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### BSD 3-Clause License (applies to: numpy, pyperclip, python-dotenv)
+### BSD 3-Clause License (applies to: numpy, python-dotenv)
 
 ```
 Copyright (c) the respective authors of each project listed above.

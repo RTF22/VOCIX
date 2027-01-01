@@ -1,35 +1,20 @@
-import ctypes
 import logging
 import time
-from typing import Callable, TypeVar
 
 import keyboard
-import pyperclip
 
 from vocix.config import Config
-from vocix.i18n import t
+from vocix.output import clipboard, window
 
 logger = logging.getLogger(__name__)
 
-T = TypeVar("T")
 
-# Windows Clipboard-Format-IDs (Win32 API)
-_CF_UNICODETEXT = 13
+class InsertBlocked(Exception):
+    """Nicht eingefügt, der Text liegt zum Einfügen von Hand in der Zwischenablage."""
 
-# Andere Programme (Passwortmanager, RDP, Clipboard-Verlauf) sperren die
-# Zwischenablage oft nur kurz. pyperclip wartet je Versuch selbst bis zu 0,5 s.
-_CLIPBOARD_ATTEMPTS = 4
-_CLIPBOARD_RETRY_DELAY = 0.1
-
-
-def _with_retry(access: Callable[..., T], *args) -> T:
-    for _ in range(_CLIPBOARD_ATTEMPTS - 1):
-        try:
-            return access(*args)
-        except pyperclip.PyperclipException as e:
-            logger.info("Clipboard busy, retrying: %s", e)
-            time.sleep(_CLIPBOARD_RETRY_DELAY)
-    return access(*args)
+    def __init__(self, message_key: str):
+        super().__init__(message_key)
+        self.message_key = message_key
 
 
 class TextInjector:
@@ -45,8 +30,15 @@ class TextInjector:
 
     def __init__(self, config: Config):
         self._config = config
+        self._target = 0
+
+    def remember_target(self) -> None:
+        """Am Aufnahmeende aufrufen: Nur in dieses Fenster darf `inject` schreiben.
+        Bis ein LLM geantwortet hat, kann längst ein anderes vorn sein."""
+        self._target = window.foreground()
 
     def inject(self, text: str) -> None:
+        """Wirft InsertBlocked oder ClipboardError, wenn nichts eingefügt wurde."""
         if not text.strip():
             logger.warning("Empty text, nothing to inject")
             return
@@ -55,26 +47,11 @@ class TextInjector:
         clipboard_delay = self._config.effective_clipboard_delay
         paste_delay = self._config.effective_paste_delay
 
-        # None signalisiert "Restore überspringen" — pyperclip.paste() liefert bei
-        # Bild/Datei-Clipboards "", der Restore würde den Nicht-Text-Inhalt zerstören.
-        user32 = ctypes.windll.user32
-        has_text = bool(user32.IsClipboardFormatAvailable(_CF_UNICODETEXT))
-        if has_text:
-            try:
-                original_clipboard = _with_retry(pyperclip.paste)
-            except pyperclip.PyperclipException:
-                original_clipboard = None
-        else:
-            original_clipboard = None
-            if user32.CountClipboardFormats() > 0:
-                logger.warning(t("error.clipboard_nontext"))
-
+        previous = clipboard.replace_with_text(text)
+        # Pause damit die Zwischenablage (und ggf. RDP-Sync) bereit ist
+        time.sleep(clipboard_delay)
+        self._check_target()
         try:
-            # Text in Zwischenablage
-            _with_retry(pyperclip.copy, text)
-            # Pause damit die Zwischenablage (und ggf. RDP-Sync) bereit ist
-            time.sleep(clipboard_delay)
-            # Ctrl+V senden
             keyboard.send("ctrl+v")
             # Pause damit die Anwendung den Paste verarbeiten kann.
             # Bei längeren Texten brauchen manche Apps mehr Zeit (~0.2s pro 1000
@@ -84,13 +61,16 @@ class TextInjector:
             time.sleep(paste_delay + extra_delay)
             logger.info("Text injected (%d chars, paste_delay=%.2fs)",
                         len(text), paste_delay + extra_delay)
-        except Exception as e:
-            logger.error("Inject failed: %s", e)
-            raise
         finally:
             time.sleep(clipboard_delay)
-            if original_clipboard is not None:
-                try:
-                    _with_retry(pyperclip.copy, original_clipboard)
-                except pyperclip.PyperclipException:
-                    pass
+            try:
+                clipboard.restore(previous)
+            except clipboard.ClipboardError as e:
+                logger.warning("Previous clipboard content could not be restored: %s", e)
+
+    def _check_target(self) -> None:
+        current = window.foreground()
+        if self._target and current != self._target:
+            raise InsertBlocked("overlay.window_changed")
+        if not window.accepts_input(current):
+            raise InsertBlocked("overlay.window_elevated")

@@ -12,6 +12,7 @@ from vocix.config import Config
 from vocix.history import History
 from vocix.main import VocixApp
 from vocix.snippets import SnippetExpander
+from vocix.output.injector import InsertBlocked
 from vocix.processing.clean import CleanProcessor
 
 
@@ -92,6 +93,14 @@ def test_broken_snippet_file_does_not_lose_the_text(app):
     app._process_pipeline("clean")
 
     app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
+
+
+def test_blocked_insert_says_where_the_text_is(app, tmp_path):
+    app._injector.inject.side_effect = InsertBlocked("overlay.window_changed")
+    app._process_pipeline("clean")
+    assert app._overlay.show_temporary.call_args.args == (i18n.t("overlay.window_changed"), "error")
+    assert _texts(tmp_path / "history.json") == ["Wir treffen uns um zehn."]
+    app._stats.record.assert_not_called()
 
 
 def test_broken_snippet_file_is_reported_after_inserting(app, tmp_path):

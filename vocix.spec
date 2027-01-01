@@ -27,7 +27,6 @@ a = Analysis(
         "sounddevice",
         "numpy",
         "keyboard",
-        "pyperclip",
         "pystray",
         "PIL",
         "anthropic",

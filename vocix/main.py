@@ -23,7 +23,7 @@ from vocix.config import Config, load_state, update_state
 from vocix.history import History
 from vocix.hotkeys import HOTKEY_FIELDS, HotkeyBindError
 from vocix.i18n import t
-from vocix.output.injector import TextInjector
+from vocix.output.injector import InsertBlocked, TextInjector
 from vocix.snippets import SnippetExpander, SnippetsFileError
 from vocix.stats import Stats
 from vocix import wakeword
@@ -397,6 +397,7 @@ class VocixApp:
             # Modus beim Aufnahmeende einfrieren, damit ein Moduswechsel
             # während STT/Processing die laufende Pipeline nicht beeinflusst
             mode_snapshot = self._current_mode
+        self._injector.remember_target()
         logger.info(">> Recording stopped (%s)", "limit reached" if limit_reached else "hotkey released")
         # Pipeline in separatem Thread, damit Hotkey-Handler nicht blockiert
         threading.Thread(target=self._process_pipeline, args=(mode_snapshot, limit_reached),
@@ -475,6 +476,9 @@ class VocixApp:
 
         try:
             self._injector.inject(processed_text)
+        except InsertBlocked as e:
+            logger.warning("Not inserted, text is in the clipboard: %s", e.message_key)
+            return t(e.message_key), "error", self._LONG_NOTICE_SECONDS
         except Exception:
             logger.exception("Inserting failed")
             message = t("overlay.insert_failed" if keep_history else "overlay.insert_failed_no_history")
