@@ -11,6 +11,7 @@ from vocix import i18n
 from vocix.config import Config
 from vocix.history import History
 from vocix.main import VocixApp
+from vocix.snippets import SnippetExpander
 from vocix.processing.clean import CleanProcessor
 
 
@@ -91,6 +92,20 @@ def test_broken_snippet_file_does_not_lose_the_text(app):
     app._process_pipeline("clean")
 
     app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
+
+
+def test_broken_snippet_file_is_reported_after_inserting(app, tmp_path):
+    path = tmp_path / "snippets.json"
+    path.write_text('{"/sig": "x",}', encoding="utf-8")
+    app._snippets = SnippetExpander(path=path)
+
+    app._process_pipeline("clean")
+    app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
+    assert app._overlay.show_temporary.call_args.args == (i18n.t("overlay.snippets_broken"), "error")
+    assert "snippets.json" in i18n.t("overlay.snippets_broken")
+
+    app._process_pipeline("clean")
+    assert app._overlay.show_temporary.call_args.args[0] == i18n.t("overlay.inserted")
 
 
 def test_switch_to_cpu_is_reported_after_inserting(app):

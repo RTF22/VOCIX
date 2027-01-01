@@ -24,7 +24,7 @@ from vocix.history import History
 from vocix.hotkeys import HOTKEY_FIELDS, HotkeyBindError
 from vocix.i18n import t
 from vocix.output.injector import TextInjector
-from vocix.snippets import SnippetExpander
+from vocix.snippets import SnippetExpander, SnippetsFileError
 from vocix.stats import Stats
 from vocix import wakeword
 from vocix.processing.base import TextProcessor
@@ -451,6 +451,11 @@ class VocixApp:
 
         # Snippet-Expansion (z.B. /sig → Signatur). Läuft nach dem Modus-
         # Prozessor, sodass Claude den Platzhalter unangetastet lässt.
+        snippets_broken = False
+        try:
+            self._snippets.reload()
+        except SnippetsFileError:
+            snippets_broken = True
         try:
             processed_text = self._snippets.expand(processed_text)
         except Exception:
@@ -481,6 +486,8 @@ class VocixApp:
             return t("overlay.gpu_unavailable"), "error", self._LONG_NOTICE_SECONDS
         if self._llm_notice:
             return self._llm_notice, "error", None
+        if snippets_broken:
+            return t("overlay.snippets_broken"), "error", self._LONG_NOTICE_SECONDS
         return t("overlay.inserted"), "done", None
 
     def _register_hotkeys(self, config: Config | None = None) -> None:
