@@ -78,7 +78,12 @@ class SetupWindow:
         self._body.configure(text=t("setup.ready_body", hotkey=format_hotkey(hotkey)))
         self._detail.configure(text=t("setup.ready_hint"))
         self._button.configure(text=t("setup.start"), state="normal")
-        self._win.lift()
+        # Auch ein minimiertes oder verdecktes Fenster kommt nach vorn, bleibt aber
+        # nicht dauerhaft oben.
+        if self._win.state() == "iconic":
+            self._win.deiconify()
+        self._win.attributes("-topmost", True)
+        self._win.attributes("-topmost", False)
 
     def close(self) -> None:
         if self._state == "closed":

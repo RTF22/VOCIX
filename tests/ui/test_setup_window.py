@@ -133,6 +133,18 @@ def test_closing_the_ready_page_only_closes_the_window(window, cancelled, how):
     assert cancelled == [] and not window.exists()
 
 
+def test_ready_page_brings_back_a_minimized_window(window):
+    """Wer den Download wegklickt, erfährt sonst nicht, dass VOCIX bereit ist."""
+    window.win.iconify()
+    window.win.update()
+    window.setup.show_preparing()
+    assert window.win.state() == "iconic"
+    window.setup.show_ready("pause")
+    window.win.update()
+    assert window.win.state() == "normal"
+    assert not window.win.attributes("-topmost")
+
+
 def test_calls_after_closing_are_harmless(window):
     window.setup.close()
     window.setup.set_progress(1, 2)
