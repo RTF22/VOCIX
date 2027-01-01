@@ -83,10 +83,18 @@ class History:
             return list(reversed(self._entries))
 
     def clear(self) -> None:
+        """Löscht alle Einträge, auch aus der Textdatei von `dump_text` und aus
+        beschädigten Fassungen, die `safe_json` beiseitegelegt hat."""
         with self._lock:
             self._entries.clear()
             self._loaded = True  # Alter Stand ist verworfen, nichts zusammenzuführen
             self._save()
+            for leftover in (self._path.with_suffix(".txt"),
+                             *self._path.parent.glob(f"{self._path.name}*.corrupt-*")):
+                try:
+                    leftover.unlink(missing_ok=True)
+                except OSError as e:
+                    logger.warning("Failed to remove %s: %s", leftover.name, e)
 
     def dump_text(self, path: Path | None = None) -> Path:
         """Schreibt eine menschlich lesbare Textdatei aller Einträge

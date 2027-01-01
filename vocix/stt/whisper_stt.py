@@ -255,6 +255,8 @@ class WhisperSTT(STTEngine):
         segments, info = self._model.transcribe(audio, **kwargs)
         text = " ".join(segment.text.strip() for segment in segments)
         task = kwargs.get("task", "transcribe")
-        logger.info("Transcription (task=%s, source=%s, %.0f%% confidence): %s",
-                     task, info.language, info.language_probability * 100, text)
+        logger.info("Transcription (task=%s, source=%s, %.0f%% confidence): %d chars",
+                     task, info.language, info.language_probability * 100, len(text))
+        # Diktierte Inhalte gehören nicht ins normale Log, es wird in Issues weitergegeben
+        logger.debug("Transcription: %s", text)
         return text

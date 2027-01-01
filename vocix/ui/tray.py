@@ -222,7 +222,10 @@ class TrayApp:
         items.append(Menu.SEPARATOR)
 
         if self._history is not None and self._on_history_open is not None:
-            items.append(MenuItem(t("tray.history"), self._open_history))
+            items.append(MenuItem(t("tray.history"), Menu(
+                MenuItem(t("tray.history_open"), self._open_history),
+                MenuItem(t("tray.history_clear"), self._clear_history),
+            )))
         if self._stats is not None:
             items.append(MenuItem(t("tray.stats"), self._show_stats))
         if self._snippets is not None:
@@ -255,6 +258,13 @@ class TrayApp:
     def _open_history(self) -> None:
         if self._on_history_open is not None:
             self._on_history_open()
+
+    def _clear_history(self) -> None:
+        if self._history is None:
+            return
+        self._history.clear()
+        logger.info("History cleared")
+        self._notify(t("toast.history_cleared"), "done")
 
     def refresh_history(self) -> None:
         """Tray hat keinen sichtbaren History-State mehr, no-op für API-

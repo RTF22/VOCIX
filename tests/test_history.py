@@ -154,3 +154,19 @@ def test_lone_surrogate_does_not_break_saving(history_path):
     h.add("alt", "clean")
     h.add("kaputtes Emoji \ud83d", "clean")
     assert len(History(limit=5, path=history_path).entries()) == 2
+
+
+def test_clear_leaves_no_text_on_disk(history_path):
+    """Auch die Textdatei vom Öffnen, die Sicherung und beiseitegelegte Kopien."""
+    h = History(limit=5, path=history_path)
+    h.add("geheim", "clean")
+    h.dump_text()
+    history_path.with_name("history.json.corrupt-20260101-000000-000000").write_text("geheim")
+    (history_path.parent / "state.json").write_text("bleibt")
+
+    h.clear()
+
+    assert (history_path.parent / "state.json").read_text() == "bleibt"
+    for path in history_path.parent.iterdir():
+        assert "geheim" not in path.read_text(encoding="utf-8"), path.name
+    assert not history_path.with_suffix(".txt").exists()

@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import os
 import queue
 import threading
 import tkinter as tk
@@ -497,6 +498,13 @@ class SettingsDialog:
                    ).grid(row=row, column=3, padx=4)
         row += 1
 
+        ttk.Label(frame, text=t("settings.field.history_enabled")).grid(row=row, column=0, sticky="w", pady=4)
+        self._var_history = tk.BooleanVar(value=self._draft.history_enabled)
+        history_check = ttk.Checkbutton(frame, variable=self._var_history)
+        history_check.grid(row=row, column=1, sticky="w")
+        Tooltip(history_check, lambda: t("settings.tooltip.history_enabled"))
+        row += 1
+
         ttk.Label(frame, text=t("settings.field.min_duration")).grid(row=row, column=0, sticky="w", pady=4)
         self._var_min_dur = tk.DoubleVar(value=self._draft.min_duration)
         min_dur_spin = ttk.Spinbox(frame, from_=0.1, to=5.0, increment=0.1, width=8,
@@ -625,6 +633,7 @@ class SettingsDialog:
         d.log_file = self._var_log_file.get()
         d.log_level = self._var_log_level.get()
         d.rdp_mode = bool(self._var_rdp.get())
+        d.history_enabled = bool(self._var_history.get())
 
         for var, attr in (
             (self._var_overlay, "overlay_display_seconds"),
@@ -932,6 +941,10 @@ class SettingsDialog:
         self._draft.anthropic_api_key = providers["anthropic"]["api_key"]
         self._draft.anthropic_model = providers["anthropic"]["model"]
         self._draft.anthropic_timeout = providers["anthropic"]["timeout"]
+        # Ein Key aus der .env bleibt dort. llm_resolve greift darauf zurück,
+        # solange hier keiner steht.
+        if providers["anthropic"]["api_key"] == os.getenv("ANTHROPIC_API_KEY"):
+            providers["anthropic"]["api_key"] = ""
 
     def _on_external_language_change(self, _code: str) -> None:
         """Tray switched the UI language while this dialog is open. We can't

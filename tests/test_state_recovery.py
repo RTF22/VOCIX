@@ -31,7 +31,8 @@ def isolated_state(monkeypatch, tmp_path):
 
 
 def _read(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    """Gespeicherter Stand, API-Keys entschlüsselt (siehe test_secret_storage)."""
+    return config_module._decrypt_keys(json.loads(path.read_text(encoding="utf-8")))
 
 
 def _backup(state_file: Path) -> Path:
@@ -185,7 +186,7 @@ def test_factory_reset_leaves_no_keys_in_backup(isolated_state):
     config_module.save_state(FULL_STATE)
     config_module.save_state({})
     assert _read(isolated_state) == {}
-    assert SECRET not in _backup(isolated_state).read_text(encoding="utf-8")
+    assert _read(_backup(isolated_state)) == {}  # auch kein verschlüsselter Key mehr
 
 
 def test_log_contains_no_content(isolated_state, caplog):

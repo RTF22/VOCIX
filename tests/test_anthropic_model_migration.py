@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from vocix import config as config_module
 from vocix.config import Config
 
 RETIRED = "claude-sonnet-4-20250514"
@@ -29,11 +30,11 @@ def _load(tmp_path) -> Config:
 
 
 def _write(path: Path, state: dict) -> None:
-    path.write_text(json.dumps(state), encoding="utf-8")
+    path.write_text(json.dumps(config_module._encrypt_keys(state)), encoding="utf-8")
 
 
 def _read(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return config_module._decrypt_keys(json.loads(path.read_text(encoding="utf-8")))
 
 
 def _slot_state(model: str) -> dict:

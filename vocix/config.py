@@ -1,3 +1,4 @@
+import copy
 import logging
 import math
 import os
@@ -6,10 +7,11 @@ import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field, fields as dataclass_fields
 from pathlib import Path
+from typing import Iterator
 
 from dotenv import load_dotenv
 
-from vocix import safe_json
+from vocix import dpapi, safe_json
 from vocix.hotkeys import DEFAULT_HOTKEYS, ReplacedHotkey, resolve_hotkeys
 from vocix.processing.providers import ProviderConfig
 
@@ -121,14 +123,61 @@ def _get_state_file() -> Path:
 STATE_FILE = _get_state_file()
 
 
+def _stored_keys(state: dict) -> Iterator[tuple[dict, str, str]]:
+    """Alle API-Keys im State als (Dict, Name, Wert). In state.json stehen sie
+    verschlüsselt, im Speicher im Klartext."""
+    llm = state.get("llm")
+    providers = llm.get("providers") if isinstance(llm, dict) else None
+    slots = providers.values() if isinstance(providers, dict) else ()
+    for holder, name in ((state, "anthropic_api_key"), *((slot, "api_key") for slot in slots)):
+        value = holder.get(name) if isinstance(holder, dict) else None
+        if isinstance(value, str) and value:
+            yield holder, name, value
+
+
+def _encrypt_keys(state: dict) -> dict:
+    """Kopie von `state` für die Platte. Das Original gehört oft der Config."""
+    state = copy.deepcopy(state)
+    for holder, name, key in _stored_keys(state):
+        try:
+            holder[name] = dpapi.protect(key)
+        except OSError as e:
+            logger.warning("API key could not be encrypted, storing it as it is: %s", e)
+    return state
+
+
+def _decrypt_keys(state: dict) -> dict:
+    for holder, name, value in _stored_keys(state):
+        if not dpapi.is_protected(value):
+            continue  # Bestand bis 1.5.3, siehe _encrypt_existing_keys
+        try:
+            holder[name] = dpapi.unprotect(value)
+        except (OSError, ValueError) as e:
+            # Datei stammt von einem anderen Rechner oder Benutzerkonto
+            logger.warning("Stored API key cannot be decrypted, please enter it again: %s", e)
+            holder[name] = ""
+    return state
+
+
+def _encrypt_existing_keys() -> None:
+    """Verschlüsselt Keys, die bis 1.5.3 im Klartext gespeichert wurden."""
+    with _STATE_LOCK:
+        try:
+            stored = safe_json.read_json(STATE_FILE, dict) or {}
+        except safe_json.UnreadableError:
+            return  # beim nächsten Start wieder
+        if any(not dpapi.is_protected(value) for _, _, value in _stored_keys(stored)):
+            save_state(_decrypt_keys(stored))
+
+
 def _read_state() -> tuple[dict, bool]:
     """Liefert (State, überschreibbar). Ist die Datei nur gesperrt, kommt der
     State aus der `.bak` und darf nicht zurückgeschrieben werden."""
     try:
-        return safe_json.read_json(STATE_FILE, dict) or {}, True
+        return _decrypt_keys(safe_json.read_json(STATE_FILE, dict) or {}), True
     except safe_json.UnreadableError as e:
         logger.warning("Failed to read state file, using backup: %s", e)
-        return safe_json.read_backup(STATE_FILE, dict) or {}, False
+        return _decrypt_keys(safe_json.read_backup(STATE_FILE, dict) or {}), False
 
 
 def load_state() -> dict:
@@ -142,7 +191,7 @@ def save_state(state: dict) -> None:
     """Schreibt State-Dict nach STATE_FILE. Fehler werden geloggt, nicht geraised."""
     with _STATE_LOCK:
         try:
-            safe_json.write_json(STATE_FILE, state, ensure_ascii=True)
+            safe_json.write_json(STATE_FILE, _encrypt_keys(state), ensure_ascii=True)
         except OSError as e:
             logger.warning("Failed to save state file: %s", e)
 
@@ -252,6 +301,9 @@ class Config:
     def effective_paste_delay(self) -> float:
         return RDP_PASTE_DELAY if self.rdp_mode and self.paste_delay < 0.3 else self.paste_delay
 
+    # Verlauf der letzten Diktate in %APPDATA%/VOCIX/history.json
+    history_enabled: bool = True
+
     # Logging
     log_level: str = field(default_factory=lambda: os.getenv("VOCIX_LOG_LEVEL", "INFO").upper())
     log_file: str = field(default_factory=lambda: os.getenv(
@@ -301,6 +353,7 @@ class Config:
         path = Path(env_file) if env_file is not None else APP_DIR / ".env"
         if path.exists():
             load_dotenv(path)
+        _encrypt_existing_keys()
         state = load_state()
         if _migrate(state):
             with update_state() as stored_state:
@@ -352,6 +405,8 @@ class Config:
                 and config.paste_delay == RDP_PASTE_DELAY):
             config.clipboard_delay = cls.clipboard_delay
             config.paste_delay = cls.paste_delay
+        if isinstance(state.get("history_enabled"), bool):
+            config.history_enabled = state["history_enabled"]
         if isinstance(state.get("input_device"), str):
             config.input_device = state["input_device"]
 
@@ -401,7 +456,7 @@ class Config:
         if slot_id == "anthropic" and not api_key and self._legacy_anthropic_present():
             api_key = self.anthropic_api_key
             model = model or self.anthropic_model
-            timeout = self.anthropic_timeout
+            timeout = _positive_number(slot.get("timeout"), self.anthropic_timeout)
 
         # Env-Overrides (höchste Priorität)
         prefix = f"VOCIX_LLM_{slot_id.upper()}_"

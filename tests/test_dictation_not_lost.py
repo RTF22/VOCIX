@@ -108,3 +108,18 @@ def test_switch_to_cpu_is_reported_after_inserting(app):
 
     app._process_pipeline("clean")
     assert app._overlay.show_temporary.call_args.args[0] == i18n.t("overlay.inserted")
+
+
+def test_disabled_history_stores_nothing(app, tmp_path):
+    app._config.history_enabled = False
+    app._process_pipeline("clean")
+    app._injector.inject.assert_called_once_with("Wir treffen uns um zehn.")
+    assert not (tmp_path / "history.json").exists()
+
+
+def test_failed_insert_does_not_point_to_disabled_history(app):
+    app._config.history_enabled = False
+    app._injector.inject.side_effect = RuntimeError("Zwischenablage gesperrt")
+    app._process_pipeline("clean")
+    text, status = app._overlay.show_temporary.call_args.args
+    assert (text, status) == (i18n.t("overlay.insert_failed_no_history"), "error")

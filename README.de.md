@@ -31,7 +31,7 @@ Lokale Sprachdiktion-App für Windows 11 mit globalem Hotkey. Sprache aufnehmen,
 - **Einstellungsdialog** im Tray-Menü — vier Tabs (Basics / Erweitert / Expert / KI-Provider) mit Test-Buttons, Hotkey-Capture und Validierung pro Modus. Änderungen folgen einem strikten Entwurfsmodell: nichts wird wirksam, bevor du **Speichern** drückst, **Abbrechen** verwirft alles. Fast jede Einstellung greift sofort; nur Log-Level / Log-Datei erfordern einen Neustart (es wird nachgefragt, und VOCIX startet sich bei Bestätigung selbst neu)
 - **System Tray** mit farbcodiertem Mikrofon-Icon und Moduswechsel
 - **Status-Overlay** mit Live-VU-Meter während der Aufnahme — sofortiges visuelles Feedback, dass das Mikrofon Pegel sieht
-- **Verlauf der letzten 20 Diktate** — öffnet sich über das Tray-Menü als Textdatei, aus der du einen Text kopieren kannst, der im falschen Fenster gelandet ist
+- **Verlauf der letzten 20 Diktate** — öffnet sich über das Tray-Menü als Textdatei, aus der du einen Text kopieren kannst, der im falschen Fenster gelandet ist. Dort lässt sich der Verlauf auch löschen, in den Einstellungen ausschalten
 - **Nutzungsstatistik** — Wörter pro Tag/Woche/Gesamt, geschätzte gesparte Tippzeit (200 Anschläge/Min), Verteilung über die Modi
 - **Snippet-Expansion** — eigene Kürzel (`/sig`, `/adr`, …) im Diktat werden vor dem Einfügen durch Volltext ersetzt; Whisper-Transkripte wie „Schrägstrich Sig" werden automatisch normalisiert
 - **Auto-Update aus dem Tray** — neue Releases werden im Hintergrund erkannt; ein Klick lädt das Win-x64-ZIP, prüft den SHA256 und tauscht die Dateien automatisch aus. Scheitert das oder startet die neue Version nicht, läuft die bisherige weiter
@@ -220,6 +220,7 @@ Ohne konfigurierten Provider fallen Business und Rage auf Clean zurück, LaTeX f
 vocix/
 ├── main.py              # Entry Point, Orchestrierung
 ├── config.py            # Einstellungen (.env, Pfade, Hotkeys)
+├── dpapi.py             # Verschlüsselung der API-Keys mit Windows DPAPI
 ├── safe_json.py         # Sicheres Schreiben und Sicherungskopien (Einstellungen, Verlauf, Statistik)
 ├── hotkeys.py           # Prüfung und Standardwerte der Hotkeys
 ├── i18n.py              # Übersetzungen

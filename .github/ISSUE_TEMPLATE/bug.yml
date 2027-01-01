@@ -52,7 +52,7 @@ body:
     id: logs
     attributes:
       label: Log excerpt (vocix.log)
-      description: "Paste the last ~50 lines of `vocix.log` (next to VOCIX.exe). Redact anything sensitive."
+      description: "Paste the last ~50 lines of `vocix.log` (next to VOCIX.exe). Up to version 1.5.3, and with log level DEBUG, the log contains the text you dictated. Please remove it, and anything else that is private, before posting."
       render: text
   - type: input
     id: mode

@@ -517,3 +517,54 @@ def test_dialog_stays_when_overlay_message_ends(root):
     root.update()
     assert dlg._win.winfo_viewable()
     dlg.destroy()
+
+
+@pytest.fixture
+def dialog_after_start(root, tmp_path, monkeypatch):
+    """Öffnet den Dialog wie nach einem Neustart, mit einem Key in der .env."""
+    from unittest.mock import MagicMock
+    from vocix.main import VocixApp
+
+    monkeypatch.setattr("vocix.config.STATE_FILE", tmp_path / "state.json")
+    for name in ("VOCIX_LLM_ANTHROPIC_API_KEY", "VOCIX_LLM_ANTHROPIC_MODEL", "VOCIX_LLM_ANTHROPIC_TIMEOUT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-aus-env")
+
+    def start():
+        app = VocixApp.__new__(VocixApp)
+        app._config = Config.load(env_file=tmp_path / "keine.env")
+        app._tray = app._overlay = MagicMock()
+        app._injector = None
+        return app, SettingsDialog(root, config=app._config, on_apply=app.apply_settings)
+    return start
+
+
+def test_key_from_env_is_used_but_not_stored(dialog_after_start):
+    from vocix.config import load_state
+
+    app, dlg = dialog_after_start()
+    dlg._var_llm_anth_timeout.set(42.0)
+    dlg._llm_tested["anthropic"] = dlg._llm_identity(dlg._llm_values("anthropic"))  # Test war erfolgreich
+    dlg._on_save()
+
+    assert "sk-ant-aus-env" not in str(load_state())
+    for config in (app._config, dialog_after_start()[0]._config):  # sofort und nach einem Neustart
+        resolved = config.llm_resolve("anthropic")
+        assert (resolved.api_key, resolved.timeout) == ("sk-ant-aus-env", 42.0)
+        assert config.llm_validated("anthropic")
+
+
+def test_other_key_than_in_env_is_stored(dialog_after_start):
+    _, dlg = dialog_after_start()
+    dlg._var_llm_anth_key.set("sk-ant-eigener")
+    dlg._on_save()
+    assert dialog_after_start()[0]._config.llm_resolve("anthropic").api_key == "sk-ant-eigener"
+
+
+def test_history_can_be_turned_off(dialog_after_start):
+    app, dlg = dialog_after_start()
+    assert app._config.history_enabled is True
+    dlg._var_history.set(False)
+    dlg._on_save()
+    assert app._config.history_enabled is False
+    assert dialog_after_start()[0]._config.history_enabled is False

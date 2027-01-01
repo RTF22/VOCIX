@@ -86,7 +86,7 @@ class VocixApp:
         "log_level", "log_file",
         "overlay_display_seconds",
         "rdp_mode", "clipboard_delay", "paste_delay",
-        "silence_threshold", "min_duration", "input_device",
+        "silence_threshold", "min_duration", "input_device", "history_enabled",
         "anthropic_api_key", "anthropic_model", "anthropic_timeout",
         "whisper_language_override",
     )
@@ -439,8 +439,6 @@ class VocixApp:
             logger.warning("STT returned empty text")
             return t("overlay.no_text"), "error", None
 
-        logger.info("   Raw text: \"%s\"", raw_text[:100] + ("..." if len(raw_text) > 100 else ""))
-
         # Transformation — Modus-Snapshot vom Aufnahmeende verwenden
         processor = self._processors.get(mode, self._processors["clean"])
         self._overlay.show(t("overlay.processing", name=processor.name), "processing")
@@ -458,21 +456,24 @@ class VocixApp:
         except Exception:
             logger.exception("Expanding snippets failed, using the text as it is")
 
-        logger.info("   Result (%s): \"%s\"", processor.name,
-                    processed_text[:100] + ("..." if len(processed_text) > 100 else ""))
+        logger.info("   Result (%s): %d chars", processor.name, len(processed_text))
+        logger.debug("   Result: %s", processed_text)
 
         # Vor dem Einfügen sichern: Scheitert es, ist der Text noch da.
-        try:
-            self._history.add(processed_text, mode)
-        except Exception:
-            logger.exception("Saving to history failed")
-        self._tray.refresh_history()
+        keep_history = self._config.history_enabled
+        if keep_history:
+            try:
+                self._history.add(processed_text, mode)
+            except Exception:
+                logger.exception("Saving to history failed")
+            self._tray.refresh_history()
 
         try:
             self._injector.inject(processed_text)
         except Exception:
-            logger.exception("Inserting failed, text is kept in history")
-            return t("overlay.insert_failed"), "error", self._LONG_NOTICE_SECONDS
+            logger.exception("Inserting failed")
+            message = t("overlay.insert_failed" if keep_history else "overlay.insert_failed_no_history")
+            return message, "error", self._LONG_NOTICE_SECONDS
         logger.info("   Text injected (%d chars)", len(processed_text))
         self._stats.record(processed_text, mode)
 
