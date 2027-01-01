@@ -7,11 +7,12 @@
 # Danach im Tray-Menü "Beschleunigung → GPU (CUDA)" oder "Auto" wählen.
 #
 # Hinweise:
-# - Diese Pakete sind ~600 MB groß und bringen die CUDA-/cuDNN-Runtime mit.
-#   ctranslate2 (Dependency von faster-whisper) findet die DLLs automatisch.
-# - Das vorgepackte VOCIX-vX.Y.Z-win-x64.zip enthält KEINE GPU-Libraries —
-#   GPU-Nutzung setzt eine Source-Installation voraus.
+# - cuBLAS belegt rund 740 MB. VOCIX lädt die DLL aus dem Paketordner, denn
+#   ctranslate2 sucht dort nicht. Mit installiertem CUDA-Toolkit 12 ist das
+#   Paket unnötig.
+# - cuDNN bringt ctranslate2 unter Windows selbst mit.
+# - Das vorgepackte VOCIX-vX.Y.Z-win-x64.zip enthält cuBLAS nicht. Es nutzt die
+#   GPU nur, wenn das CUDA-Toolkit 12 installiert ist.
 # - Auf Rechnern ohne NVIDIA-GPU einfach weglassen; "Auto" fällt still auf CPU.
 
 nvidia-cublas-cu12>=12.0.0,<13
-nvidia-cudnn-cu12>=9.0.0,<10

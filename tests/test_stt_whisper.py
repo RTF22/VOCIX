@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 import types
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -239,6 +240,34 @@ def test_cuda_is_only_available_with_cublas(monkeypatch, has_cublas):
     monkeypatch.setattr(ctypes, "CDLL", load_library)
 
     assert mod.cuda_available() is has_cublas
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cuBLAS-DLL gibt es nur unter Windows")
+def test_cublas_from_the_pip_package_is_used(monkeypatch, tmp_path):
+    """`nvidia-cublas-cu12` legt die DLL in site-packages ab, wo CTranslate2 nicht
+    sucht. Einmal geladen, findet CTranslate2 sie über den Namen."""
+    import ctypes
+
+    import ctranslate2
+    sys.modules.pop("vocix.stt.whisper_stt", None)
+    import vocix.stt.whisper_stt as mod
+
+    dll = tmp_path / "nvidia" / "cublas" / "bin" / "cublas64_12.dll"
+    dll.parent.mkdir(parents=True)
+    dll.touch()
+    monkeypatch.syspath_prepend(str(tmp_path))
+    loaded = []
+
+    def load_library(name, *_a, **_kw):
+        if not Path(name).is_file():
+            raise FileNotFoundError(f"Could not find module '{name}'")
+        loaded.append(Path(name))
+
+    monkeypatch.setattr(ctranslate2, "get_cuda_device_count", lambda: 1)
+    monkeypatch.setattr(ctypes, "CDLL", load_library)
+
+    assert mod.cuda_available() is True
+    assert loaded == [dll]
 
 
 @pytest.fixture

@@ -146,7 +146,7 @@
       "input_language": "Language you speak in. “Same as interface” follows the choice above.",
       "output_language": "What gets pasted: original language or translated to English.",
       "whisper_model": "Larger model = better quality, more RAM, slower.",
-      "acceleration": "GPU requires CUDA libraries (source setup only).",
+      "acceleration": "GPU requires an NVIDIA card and the CUDA Toolkit 12.",
       "api_key": "Required for Business and Rage modes. Test sends a short ping.",
       "default_mode": "Mode VOCIX starts with. Business/Rage require a valid API key.",
       "hotkey_record": "Single key — push-to-talk needs hold-capable keys (e.g. Pause, F9).",
@@ -179,7 +179,7 @@
       },
       "acceleration": {
         "title": "Hardware acceleration",
-        "body": "Auto: uses GPU when available, otherwise CPU.\nGPU: forces CUDA — requires nvidia-cublas + nvidia-cudnn (source setup only, not bundled in the ZIP).\nCPU: forces CPU. Always works, slower."
+        "body": "Auto: uses GPU when available, otherwise CPU.\nGPU: forces CUDA — requires cuBLAS from the CUDA Toolkit 12 or from requirements-gpu.txt (source setup).\nCPU: forces CPU. Always works, slower."
       },
       "api_key": {
         "title": "Anthropic API key",

@@ -1,5 +1,6 @@
 import ctypes
 import errno
+import importlib.util
 import logging
 import sys
 from dataclasses import replace
@@ -78,13 +79,31 @@ def cuda_available() -> bool:
         return False
     if sys.platform != "win32":
         return True
+    if _load_cublas():
+        return True
+    logger.info("NVIDIA GPU found, but %s is missing — using CPU", _CUBLAS_DLL)
+    return False
+
+
+def _load_cublas() -> bool:
+    """Lädt cuBLAS aus dem CUDA-Toolkit oder dem Paket `nvidia-cublas-cu12`.
+
+    Im Paketordner sucht CTranslate2 nicht. Ist die DLL aber schon im Prozess,
+    bekommt es sie über den Namen.
+    """
     try:
-        # winmode=0: dieselbe Suche wie in CTranslate2, also auch im PATH
-        ctypes.CDLL(_CUBLAS_DLL, winmode=0)
-    except OSError as e:
-        logger.info("NVIDIA GPU found, but %s is missing — using CPU (%s)", _CUBLAS_DLL, e)
-        return False
-    return True
+        ctypes.CDLL(_CUBLAS_DLL, winmode=0)  # dieselbe Suche wie in CTranslate2, also auch im PATH
+        return True
+    except OSError:
+        pass
+    package = importlib.util.find_spec("nvidia")
+    for folder in (package and package.submodule_search_locations) or ():
+        try:
+            ctypes.CDLL(str(Path(folder) / "cublas" / "bin" / _CUBLAS_DLL))
+            return True
+        except OSError as e:
+            logger.debug("cuBLAS not usable in %s: %s", folder, e)
+    return False
 
 
 def _resolve_device(acceleration: str) -> tuple[str, str]:

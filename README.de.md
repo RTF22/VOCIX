@@ -37,7 +37,7 @@ Lokale Sprachdiktion-App für Windows 11 mit globalem Hotkey. Sprache aufnehmen,
 - **Auto-Update aus dem Tray** — neue Releases werden im Hintergrund erkannt; ein Klick lädt das Win-x64-ZIP, prüft den SHA256 und tauscht die Dateien automatisch aus
 - **Lokale Verarbeitung** — Speech-to-Text läuft vollständig offline (faster-whisper)
 - **Konfigurierbares Whisper-Modell** — `tiny` / `base` / `small` (Standard) / `medium` / `large-v3` / `large-v3-turbo` zur Laufzeit über das Tray-Menü umschaltbar (größer = genauer, langsamer)
-- **Optionale NVIDIA-GPU-Beschleunigung** — erkennt CUDA automatisch, fällt sonst auf CPU zurück; im Tray-Menü umschaltbar (`Auto` / `GPU` / `CPU`). Nur in der Source-Installation verfügbar (das gepackte ZIP bleibt CPU-only)
+- **Optionale NVIDIA-GPU-Beschleunigung** — erkennt CUDA automatisch, fällt sonst auf CPU zurück; im Tray-Menü umschaltbar (`Auto` / `GPU` / `CPU`). Braucht cuBLAS aus dem CUDA-Toolkit 12 oder, in der Source-Installation, aus `requirements-gpu.txt`
 - **Mehrsprachige Oberfläche** (Deutsch / Englisch) — zur Laufzeit über das Tray-Menü umschaltbar, steuert auch die LLM-Prompts. Die Spracherkennung richtet sich danach, solange du in den Einstellungen keine eigene Eingabesprache wählst (12 zur Auswahl)
 - **Optionale Offline-Übersetzung ins Englische** — Tray-Toggle: Deutsch oder eine der anderen in den Einstellungen wählbaren Whisper-Sprachen sprechen, und VOCIX fügt englischen Text an der Cursorposition ein. Läuft offline, kein API-Key nötig. Das Modell `large-v3-turbo` kann nicht übersetzen
 - **Konfigurierbare Hotkeys** im Einstellungsdialog oder via `.env`
@@ -97,10 +97,10 @@ python -m vocix.main
 pip install -r requirements-gpu.txt
 ```
 
-Lädt cuBLAS + cuDNN (~600 MB) und ermöglicht `ctranslate2` die GPU-Nutzung.
-Anschließend im Tray-Menü **Beschleunigung → GPU (CUDA)** wählen (oder
-`VOCIX_WHISPER_ACCELERATION=gpu` setzen). Das gepackte Win-x64-ZIP enthält
-diese Bibliotheken **nicht** — GPU ist opt-in für Source-Installationen.
+Installiert cuBLAS (rund 740 MB). Mit der Einstellung `Auto` nutzt VOCIX die GPU
+danach von selbst. Ist das CUDA-Toolkit 12 schon installiert, brauchst du das Paket
+nicht. Das gepackte Win-x64-ZIP enthält cuBLAS **nicht** und nutzt die GPU nur mit
+installiertem CUDA-Toolkit 12.
 
 ### .exe selbst bauen
 
@@ -154,7 +154,7 @@ VOCIX_LANGUAGE=de
 VOCIX_WHISPER_MODEL=small
 
 # Beschleunigung — auto (GPU wenn verfügbar) | gpu (CUDA erzwingen) | cpu (CPU erzwingen)
-# GPU-Modus erfordert `pip install -r requirements-gpu.txt` (nur Source-Install).
+# Die GPU braucht cuBLAS: CUDA-Toolkit 12 oder (Source-Install) requirements-gpu.txt.
 VOCIX_WHISPER_ACCELERATION=auto
 
 # Hotkeys — Push-to-Talk benötigt eine Einzeltaste, Moduswechsel dürfen Kombos sein
