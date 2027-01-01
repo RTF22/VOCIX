@@ -27,7 +27,27 @@ VOCIX's own source code is covered by the [MIT License](LICENSE).
 > **Note on pystray (LGPL-3.0):** pystray is dynamically linked at runtime and is
 > not modified by VOCIX. Users may replace the bundled pystray library with a
 > compatible version. The full pystray source is available at the project URL
-> above; a copy of LGPL-3.0 is reproduced at the end of this file.
+> above; the LGPL-3.0 is in [`licenses/LGPL-3.0.txt`](licenses/LGPL-3.0.txt).
+
+## Bundled native libraries
+
+Some of the Python packages above and their dependencies bring native libraries
+along. VOCIX ships them unmodified, exactly as published in the packages on PyPI.
+The full license texts are in the [`licenses`](licenses) folder, in the Windows
+package under `_internal\licenses`.
+
+| Library | Comes with | License | Source code |
+|---|---|---|---|
+| Intel oneAPI Math Kernel Library (linked into `ctranslate2.dll`) | ctranslate2 | [Intel Simplified Software License](licenses/Intel-Simplified-Software-License.txt), proprietary, redistribution permitted | not available |
+| Intel OpenMP Runtime (`libiomp5md.dll`) | ctranslate2 | [Intel End User License Agreement for Developer Tools](licenses/Intel-EULA-Developer-Tools.txt), proprietary, redistributable file; [third-party notices](licenses/Intel-OpenMP-third-party-programs.txt) | not available |
+| FFmpeg (`avcodec`, `avformat`, `avutil`, …) | PyAV (`av`, BSD-3-Clause) | [LGPL-3.0-or-later](licenses/LGPL-3.0.txt) | https://ffmpeg.org/ |
+| x264 (`libx264`), © 2003–2025 x264 project | PyAV | GPL-2.0-or-later, used here under [GPL-3.0](licenses/GPL-3.0.txt) | https://code.videolan.org/videolan/x264 |
+| x265 (`libx265`), © 2013–2020 MulticoreWare, Inc | PyAV | GPL-2.0-or-later, used here under [GPL-3.0](licenses/GPL-3.0.txt) | https://bitbucket.org/multicoreware/x265_git |
+
+The exact FFmpeg, x264 and x265 sources and build scripts for these binaries are
+published by the PyAV project: https://github.com/PyAV-Org/pyav-ffmpeg
+
+## Whisper model files
 
 The Whisper speech-to-text *model weights* are **not** bundled with VOCIX. They
 are downloaded on first start from the Hugging Face model hub under the terms
@@ -138,15 +158,15 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ### LGPL-3.0 (applies to: pystray)
 
-The full text of the GNU Lesser General Public License v3.0 is available at
-https://www.gnu.org/licenses/lgpl-3.0.txt and is incorporated here by reference.
+The full text is in [`licenses/LGPL-3.0.txt`](licenses/LGPL-3.0.txt). It builds on
+the GNU General Public License v3.0, see [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt).
 
 Key obligations for downstream distributors of VOCIX:
 
 1. Keep this notice and the reference to the pystray project source.
-2. Allow users to replace the pystray library in the distribution (the VOCIX
-   portable folder contains pystray as a separate set of .pyd/.py files, which
-   satisfies this requirement).
+2. Allow users to replace the pystray library. It is packed into `VOCIX.exe`, so
+   this works by rebuilding: the complete source code and build instructions of
+   VOCIX are public (see "Build the .exe yourself" in the README).
 3. Provide the pystray source on request; upstream sources remain available at
    https://github.com/moses-palmer/pystray.
 
