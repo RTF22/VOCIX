@@ -195,6 +195,21 @@ def test_start_with_default_already_taken(state_file, bound, start_app):
     assert len(set(bound)) == 5
 
 
+def test_ready_page_appears_once_the_hotkeys_work(bound, start_app, monkeypatch):
+    """Vorher stimmte „VOCIX ist bereit“ noch nicht."""
+    def load_stt(_config, *, on_progress):
+        on_progress(0, 0)
+        return MagicMock(), False
+
+    monkeypatch.setattr("vocix.main.load_stt", load_stt)
+    bound_when_ready = []
+    monkeypatch.setattr("vocix.main.StatusOverlay", lambda _c: MagicMock(
+        setup_ready=lambda hotkey: bound_when_ready.append((hotkey, len(bound)))))
+    app = start_app()
+    assert bound_when_ready == [("pause", 5)]
+    assert i18n.t("overlay.ready") not in _notices(app), "steht schon im Fenster"
+
+
 def test_start_without_problems_shows_no_notice(bound, start_app):
     app = start_app()
     assert len(_notices(app)) == 1  # nur „VOCIX bereit"

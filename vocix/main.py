@@ -14,7 +14,6 @@ import threading
 import time
 from dataclasses import replace
 from functools import partial
-from typing import Callable
 
 import keyboard
 
@@ -36,7 +35,7 @@ from vocix.processing.providers import ModelNotFoundError
 from vocix.processing.rage import RageProcessor
 from vocix.stt.base import STTEngine
 from vocix.stt.whisper_stt import (
-    WhisperSTT, cuda_available, load_any_local_stt, load_failure_reason, load_stt,
+    ProgressCallback, WhisperSTT, cuda_available, load_any_local_stt, load_failure_reason, load_stt,
 )
 from vocix.ui import native_dialog
 from vocix.ui.overlay import StatusOverlay
@@ -188,7 +187,7 @@ class VocixApp:
             loaded = False
         finally:
             self._stt_reload_lock.release()
-        if self._quit_event.is_set():
+        if self._quit_event.is_set() or self._setup_cancelled:
             return
         if not loaded:
             self._exit_code = 1
@@ -198,10 +197,12 @@ class VocixApp:
         self._tray.refresh()  # Haken beim geladenen Modell
         if self._startup_notice:
             self._overlay.show_temporary(self._startup_notice, "error", seconds=self._LONG_NOTICE_SECONDS)
-        else:
+        elif not self._setup_open:  # dort steht es auch, mit kurzer Anleitung
             self._overlay.show_temporary(t("overlay.ready"), "done")
         self._maybe_show_llm_migration_hint()
         self._report_replaced_hotkeys()
+        if self._setup_open:
+            self._overlay.setup_ready(self._config.hotkey_record)
         logger.info("VOCIX ready — mode: %s | language: %s",
                     self._current_mode, self._config.language)
 
@@ -212,12 +213,14 @@ class VocixApp:
         for mode in ("business", "rage", "latex"):
             self._processors[mode].warm_up()
 
-    def _show_download(self, model: str) -> Callable[[int, int], None]:
+    def _show_download(self, model: str) -> ProgressCallback:
         """Liefert den Callback, der den Fortschritt im Overlay anzeigt."""
         shown = -1
 
         def show(done: int, total: int) -> None:
             nonlocal shown
+            if not total:
+                return
             percent = min(100, done * 100 // total)
             if percent == shown or self._quit_event.is_set():
                 return
@@ -226,6 +229,34 @@ class VocixApp:
                                    total=round(total / 1_000_000))
             self._overlay.show(self._loading_text, "processing")
         return show
+
+    _setup_open = False  # Fenster für den ersten Start, siehe _show_setup()
+    _setup_cancelled = False
+
+    def _show_setup(self) -> ProgressCallback:
+        """Liefert den Callback für einen Download beim Start. Er öffnet ein
+        Fenster mit Fortschritt, „Abbrechen“ und danach einer kurzen Anleitung:
+        Neue Nutzer kennen weder das Overlay noch das Tray."""
+        def show(done: int, total: int) -> None:
+            if self._quit_event.is_set():
+                return
+            if not self._setup_open:
+                self._setup_open = True
+                self._overlay.open_setup(on_cancel=self._cancel_setup)
+            if total and done >= total:
+                self._overlay.setup_preparing()
+            else:
+                self._overlay.setup_progress(done, total)
+        return show
+
+    def _cancel_setup(self) -> None:
+        """Beendet VOCIX während des ersten Downloads, der nächste Start setzt ihn
+        fort. Die Pause lässt Zeit, den Hinweis darauf im Fenster zu lesen."""
+        logger.info("First download cancelled by user")
+        self._setup_cancelled = True
+        quit_later = threading.Timer(1.5, self._quit)
+        quit_later.daemon = True
+        quit_later.start()
 
     def _load_initial_stt(self) -> bool:
         """Lädt das eingestellte Modell, notfalls ein anderes von der Platte.
@@ -237,8 +268,13 @@ class VocixApp:
         config = self._config
         wanted, folder = config.whisper_model, config.whisper_model_dir
         try:
-            self._stt, fell_back_to_cpu = load_stt(config, on_progress=self._show_download(wanted))
+            self._stt, fell_back_to_cpu = load_stt(config, on_progress=self._show_setup())
         except Exception as e:
+            if self._setup_cancelled:
+                return False
+            if self._setup_open:
+                self._overlay.close_setup()
+                self._setup_open = False
             reason = load_failure_reason(e)
             logger.critical("Failed to load Whisper model '%s' (%s): %s", wanted, reason, e, exc_info=True)
             fallback = load_any_local_stt(config) if reason != "cpu" else None
@@ -410,7 +446,7 @@ class VocixApp:
                     # Unter dem Lock: Die Verarbeitung zeigt ihr Ergebnis danach
                     # an, der Hinweis bleibt also nicht stehen.
                     self._overlay.show(t("overlay.busy"), "processing")
-                elif self._stt is None:
+                elif self._stt is None and not self._setup_open:
                     self._overlay.show(self._loading_text, "processing")
         if not self._ignore_held_key:
             self._on_record_start()

@@ -89,6 +89,17 @@ def test_press_while_busy_is_reported_once(app, clock):
     assert _shown(app) == [t("overlay.busy")] * 2
 
 
+def test_press_during_the_first_download_shows_nothing_extra(app, clock):
+    """Der Stand steht schon im Fenster, und nichts blendete das Overlay wieder aus."""
+    app._stt = None
+    app._loading_text = "Lade Modell…"
+    app._setup_open = True
+    app._on_record_key_down()
+    _hold(app, clock, 1)
+    app._on_record_key_up()
+    assert _shown(app) == [] and app._recorder.started == 0
+
+
 def test_press_while_the_model_loads_shows_the_state(app, clock):
     app._stt = None
     app._loading_text = "Lade Modell… 42 %"

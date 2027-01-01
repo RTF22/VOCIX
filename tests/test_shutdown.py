@@ -24,6 +24,7 @@ def _run(tmp_path, body: str) -> subprocess.CompletedProcess:
     script = tmp_path / "ablauf.py"
     script.write_text(textwrap.dedent("""\
         import threading, time
+        from pathlib import Path
         from unittest.mock import MagicMock, patch
         from vocix import single_instance
         from vocix.config import Config
@@ -128,6 +129,8 @@ def _run_main(tmp_path, body: str) -> subprocess.CompletedProcess:
     # Leerer Modellordner: Das eingestellte Modell muss heruntergeladen werden
     settings = f"import os\nos.environ['VOCIX_MODEL_DIR'] = {str(tmp_path / 'models')!r}\n"
     settings += "os.environ['VOCIX_WHISPER_ACCELERATION'] = 'cpu'\n"
+    # Sonst fände VOCIX als Ersatz ein Modell im Projektordner
+    settings += f"import vocix.stt.whisper_stt as w\nw.DEFAULT_MODEL_DIR = Path({str(tmp_path / 'models')!r})\n"
     return _run(tmp_path, settings + textwrap.dedent(_MAIN) + textwrap.dedent(body))
 
 
@@ -167,3 +170,37 @@ def test_start_without_any_model_ends_with_exit_code_1(tmp_path):
         """)
     assert result.returncode == 1, result.stderr
     assert "Dialog" in result.stdout.splitlines()
+
+
+@pytest.mark.parametrize("after_cancel", [
+    "pool = ThreadPoolExecutor(); pool.submit(time.sleep, 50).result()",  # Verbindung steht, nichts kommt an
+    "complete.set()",  # Download wird noch fertig, bevor der Prozess endet
+    "raise ConnectionError('getrennt')",
+], ids=["hangs", "finishes", "fails"])
+def test_cancelling_the_first_download_ends_vocix(tmp_path, after_cancel):
+    """Nach „Abbrechen“ kommt nichts mehr: kein Start, keine Fehlermeldung."""
+    result = _run_main(tmp_path, """
+        from concurrent.futures import ThreadPoolExecutor
+        complete = threading.Event()
+
+        def load_model(*_args, **_kw):
+            if not complete.is_set():
+                raise RuntimeError("Unable to open file 'model.bin'")
+            return MagicMock()
+
+        def download(name, folder, on_progress):
+            on_progress(121_000_000, 484_000_000)
+            app = main.TrayApp.call_args.kwargs["on_quit"].__self__
+            wait_for(lambda: app._overlay._setup_window)
+            app._overlay._schedule(app._overlay._setup_window._button.invoke)
+            wait_for(lambda: app._setup_cancelled)
+            print("abgebrochen", flush=True)
+            AFTER_CANCEL
+
+        whisper_stt.WhisperModel = load_model
+        main.VocixApp._finish_update = lambda _self: print("gestartet", flush=True)
+        start(download, dialog=lambda *_: print("Dialog", flush=True))
+        """.replace("AFTER_CANCEL", after_cancel))
+    assert result.returncode == 0, result.stderr
+    steps = [line for line in result.stdout.splitlines() if line in ("abgebrochen", "gestartet", "Dialog")]
+    assert steps == ["abgebrochen"]

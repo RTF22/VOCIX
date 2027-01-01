@@ -1,6 +1,7 @@
 """Programmstart ohne ladbares Wunschmodell: Ausweichmodell oder passende Meldung."""
 from __future__ import annotations
 
+import errno
 import subprocess
 import sys
 import threading
@@ -28,15 +29,18 @@ def _offline_error() -> Exception:
 
 @pytest.fixture
 def start(monkeypatch, tmp_path):
-    """Startet nur den Modell-Teil der App. `disk` = {Ordner: lokale Modelle}."""
+    """Startet nur den Modell-Teil der App. `disk` = {Ordner: lokale Modelle},
+    `online` = das gewünschte Modell lässt sich herunterladen."""
     previous = i18n.get_language()
     i18n.set_language("de")
     monkeypatch.setattr("vocix.config.STATE_FILE", tmp_path / "state.json")
     monkeypatch.setattr(whisper_stt, "cuda_available", lambda: False)
-    dialogs = []
+    dialogs, downloads = [], []
     monkeypatch.setattr(main_module.native_dialog, "show_error", lambda *a: dialogs.append(a))
 
-    def run(*, disk=None, error=None, has_avx=True, model="large-v3"):
+    run_overlay = MagicMock()
+
+    def run(*, disk=None, error=None, has_avx=True, model="large-v3", online=False):
         disk = {str(k): v for k, v in (disk or {}).items()}
 
         def load(name, *, download_root, **_kw):
@@ -44,8 +48,13 @@ def start(monkeypatch, tmp_path):
                 return MagicMock()
             raise LocalEntryNotFoundError("Cannot find an appropriate cached snapshot folder")
 
-        def download(*_args):
-            raise error or _offline_error()
+        def download(name, folder, on_progress):
+            downloads.append(name)
+            if not online:
+                raise error or _offline_error()
+            on_progress(121_000_000, 484_000_000)
+            on_progress(484_000_000, 484_000_000)
+            disk[folder] = [name]
 
         monkeypatch.setattr(whisper_stt, "WhisperModel", load)
         monkeypatch.setattr(whisper_stt, "_download", download)
@@ -53,12 +62,13 @@ def start(monkeypatch, tmp_path):
         app = VocixApp.__new__(VocixApp)
         app._config = Config(language="de", whisper_model=model, whisper_acceleration="auto",
                              whisper_model_dir=str(tmp_path / "models"))
-        app._overlay = MagicMock()
+        app._overlay = run_overlay
+        app._quit_event = threading.Event()
         app._startup_notice = None
         run.loaded = app._load_initial_stt()
         return app
 
-    run.dialogs = dialogs
+    run.dialogs, run.downloads, run.overlay = dialogs, downloads, run_overlay
     yield run
     i18n.set_language(previous)
 
@@ -234,3 +244,65 @@ def test_downloads_use_plain_http():
     """Über Xet meldet huggingface_hub nur etwa alle 65 MB einen Fortschritt."""
     code = "import vocix.main, huggingface_hub.constants as c; assert c.HF_HUB_DISABLE_XET"
     subprocess.run([sys.executable, "-c", code], check=True, timeout=60, cwd=Path(__file__).resolve().parent.parent)
+
+
+# ---- Fenster für den ersten Start -----------------------------------------
+
+def _steps(overlay):
+    return list(dict.fromkeys(call[0] for call in overlay.method_calls))
+
+
+def test_first_start_shows_the_download_in_a_window(start):
+    app = start(model="small", online=True)
+    assert start.loaded and app._setup_open
+    assert _steps(start.overlay) == ["open_setup", "setup_progress", "setup_preparing"]
+    # Schon vor der ersten Meldung des Downloads, die auf langsamen Leitungen dauert
+    assert [c.args for c in start.overlay.setup_progress.call_args_list] == [(0, 0), (121_000_000, 484_000_000)]
+
+
+def test_no_window_when_the_model_is_there(start, tmp_path):
+    app = start(model="small", disk={tmp_path / "models": ["small"]})
+    assert start.overlay.method_calls == [] and not app._setup_open
+
+
+def test_failed_download_closes_the_window_and_names_the_cause(start):
+    app = start(model="small")
+    assert not start.loaded and not app._setup_open
+    assert _steps(start.overlay)[-1] == "close_setup"
+    assert "Internetverbindung" in start.dialogs[0][1]
+
+
+def test_full_disk_is_not_reported_as_a_network_problem(start):
+    start(model="small", error=OSError(errno.ENOSPC, "No space left on device"))
+    assert "genug Platz" in start.dialogs[0][1] and "Internet" not in start.dialogs[0][1]
+
+
+def test_substitute_model_after_a_failed_download(start, tmp_path):
+    app = start(model="small", disk={tmp_path / "models": ["tiny"]})
+    assert start.loaded and "tiny" in app._startup_notice
+    assert not app._setup_open and _steps(start.overlay)[-1] == "close_setup"
+
+
+def test_cpu_without_avx_is_told_before_the_download(start):
+    """Sonst lüde der Nutzer 500 MB, um danach zu erfahren, dass es nicht geht."""
+    start(model="small", online=True, has_avx=False)
+    assert "AVX" in start.dialogs[0][1]
+    assert start.downloads == [] and start.overlay.method_calls == []
+
+
+def test_ready_page_replaces_the_ready_message(starting):
+    app, steps = starting
+    app._setup_open = True
+    app._load_initial_stt = lambda: True
+    app._finish_start()
+    app._overlay.setup_ready.assert_called_once_with("pause")
+    assert i18n.t("overlay.ready") not in steps
+
+
+def test_model_switch_shows_nothing_before_the_size_is_known(starting):
+    app, _steps = starting
+    show = app._show_download("medium")
+    show(0, 0)
+    app._overlay.show.assert_not_called()
+    show(121_000_000, 484_000_000)
+    assert "25" in app._overlay.show.call_args.args[0]

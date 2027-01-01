@@ -32,7 +32,8 @@ _CUBLAS_DLL = "cublas64_12.dll"  # dieser Name steht fest in der ctranslate2.dll
 
 
 ProgressCallback = Callable[[int, int], None]
-"""(geladene Bytes, Bytes insgesamt), aus mehreren Threads aufgerufen."""
+"""(geladene Bytes, Bytes insgesamt), aus mehreren Threads aufgerufen. Meldet
+zuerst (0, 0): Ein Download beginnt, seine Größe ist noch unbekannt."""
 
 # Vorher kennt huggingface_hub erst die Größe der kleinen Begleitdateien
 _MIN_PROGRESS_BYTES = 10_000_000
@@ -271,6 +272,11 @@ class WhisperSTT(STTEngine):
         # Außerhalb des except-Blocks, sonst hinge der Fehler von oben als
         # Ursache an einem neuen und load_failure_reason läge falsch.
         if model is None:
+            if not cpu_supports_avx():
+                # Erst nach dem Download zu scheitern wäre ärgerlich
+                raise RuntimeError("CPU without AVX")
+            if on_progress is not None:
+                on_progress(0, 0)
             _download(self._model_name, self._model_dir, on_progress)
             model = WhisperModel(self._model_name, **options)
         if device == "cuda":
