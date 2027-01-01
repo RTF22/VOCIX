@@ -1,7 +1,7 @@
 # VOCIX 1.6.0: Installer und prominenter Download — Design
 
 **Datum:** 2027-01-01
-**Status:** Entwurf, wartet auf Freigabe
+**Status:** freigegeben am 2027-01-01
 
 Kennzeichnung: **[Jens]** = von Jens entschieden, **[Vorschlag]** = Festlegung des Entwurfs, bei der Durchsicht zu prüfen.
 
@@ -261,8 +261,8 @@ Jeder Push auf `main` mit Änderungen in `docs/` geht sofort live. Der Direktlin
 7. winget-PR und Scoop wie bisher.
 8. Antrag bei SignPath stellen.
 
-**Testumgebung [Vorschlag]:** ein neues lokales Standardkonto ohne Adminrechte auf Jens' Rechner. Installiert wird pro
-Nutzer, das Konto verhält sich also wie ein Rechner ohne VOCIX. Jens legt es an und löscht es danach wieder. Die englische
+**Testumgebung [Vorschlag]:** ein neues lokales Standardkonto ohne Adminrechte auf Jens' Rechner (`VocixTest`, angelegt
+am 2027-01-01). Installiert wird pro Nutzer, das Konto verhält sich also wie ein Rechner ohne VOCIX. Die englische
 Oberfläche und die stille Installation prüft der Workflow auf dem englischen Windows von GitHub.
 
 **Update-Tests vor dem Release:** Mit der Vorabversion geht das nicht, denn der Updater fragt nur stabile Releases ab.
